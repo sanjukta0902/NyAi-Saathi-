@@ -1,6 +1,7 @@
 import { UserFacingError } from "@/lib/errors";
 import { getLanguage } from "@/lib/languages";
-import { checkAccess, errorResponse } from "@/lib/server";
+import { errorResponse } from "@/lib/server";
+import { guard } from "@/lib/security";
 import { sttProvider, transcribe } from "@/lib/voice";
 
 export const runtime = "nodejs";
@@ -10,7 +11,7 @@ const MAX_BYTES = 4 * 1024 * 1024;
 
 export async function POST(req: Request) {
   try {
-    checkAccess(req);
+    await guard(req, "stt");
     if (!sttProvider()) {
       return Response.json({ error: "Server speech recognition not available.", fallback: true }, { status: 501 });
     }

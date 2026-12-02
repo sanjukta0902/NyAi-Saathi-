@@ -4,7 +4,8 @@ import { getLanguage, type Language } from "@/lib/languages";
 import { explainSystemPrompt } from "@/lib/prompts";
 import { ExplanationSchema, type Explanation } from "@/lib/schemas";
 import { localizeExplanation, usesSarvamTranslation } from "@/lib/translate";
-import { checkAccess, errorResponse, readJson } from "@/lib/server";
+import { errorResponse, readJson } from "@/lib/server";
+import { guard } from "@/lib/security";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -24,7 +25,7 @@ export async function POST(req: Request) {
   let languageName: string;
   let lang: Language;
   try {
-    checkAccess(req);
+    await guard(req, "explain");
     assertAiConfigured(); // fail fast if no AI key is set
     const body = await readJson<Body>(req);
     const found = getLanguage(body.language);

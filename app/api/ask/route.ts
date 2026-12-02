@@ -4,7 +4,8 @@ import { getLanguage } from "@/lib/languages";
 import { askSystemPrompt } from "@/lib/prompts";
 import { AnswerSchema } from "@/lib/schemas";
 import { localizeAnswer, usesSarvamTranslation } from "@/lib/translate";
-import { checkAccess, errorResponse, readJson } from "@/lib/server";
+import { errorResponse, readJson } from "@/lib/server";
+import { guard } from "@/lib/security";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -18,7 +19,7 @@ type Body = {
 
 export async function POST(req: Request) {
   try {
-    checkAccess(req);
+    await guard(req, "ask");
     const body = await readJson<Body>(req);
     const lang = getLanguage(body.language);
     if (!lang) throw new UserFacingError("Please choose a language.");

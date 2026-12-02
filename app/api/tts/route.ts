@@ -1,6 +1,7 @@
 import { UserFacingError } from "@/lib/errors";
 import { getLanguage } from "@/lib/languages";
-import { checkAccess, errorResponse, readJson } from "@/lib/server";
+import { errorResponse, readJson } from "@/lib/server";
+import { guard } from "@/lib/security";
 import { TTS_MAX_CHARS } from "@/lib/text";
 import { speak, ttsProvider } from "@/lib/voice";
 
@@ -14,7 +15,7 @@ export const maxDuration = 60;
  */
 export async function POST(req: Request) {
   try {
-    checkAccess(req);
+    await guard(req, "tts");
     const body = await readJson<{ text?: string; language?: string }>(req);
     const lang = getLanguage(body.language);
     if (!lang) throw new UserFacingError("Unknown language.");

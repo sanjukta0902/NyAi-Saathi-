@@ -3,6 +3,7 @@ import { getLanguage } from "@/lib/languages";
 import { errorResponse } from "@/lib/server";
 import { UserFacingError } from "@/lib/errors";
 import { speak, ttsProvider } from "@/lib/voice";
+import { guard } from "@/lib/security";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -24,6 +25,11 @@ export async function GET(req: Request) {
     const dict = await loadDict(lang.id);
     const text = textForKey(dict, key);
     if (!text) throw new UserFacingError("Unknown text.", 404);
+    // Only the current text version is served. Without this, changing `v` would skip the CDN
+    // cache on every request and force a fresh (paid) voice generation each time.
+    if (url.searchParams.get("v") !== dict.version) throw new UserFacingError("Unknown version.", 400);
+    // Unknown keys and versions are refused above before any cost; real cache misses are guarded.
+    await guard(req, "speak");
 
     const audio = Buffer.from(await speak(text, lang), "base64");
     return new Response(audio, {

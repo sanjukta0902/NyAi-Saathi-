@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import type { Language } from "@/lib/languages";
 import type { Explanation } from "@/lib/schemas";
-import { authHeaders } from "@/lib/client/api";
+import { secureFetch } from "@/lib/client/api";
 import { MAX_TOTAL_BASE64, prepareFile, type PreparedFile } from "@/lib/client/files";
 import type { Segment } from "@/lib/client/speech";
 import { useI18n } from "./I18n";
@@ -114,9 +114,9 @@ export default function ExplainPanel({
     const sendText = (correctedText ?? text).trim();
     const sendFiles = correctedText !== undefined ? [] : files;
     try {
-      const res = await fetch("/api/explain", {
+      const res = await secureFetch("/api/explain", {
         method: "POST",
-        headers: authHeaders({ "Content-Type": "application/json" }),
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           language: requestLang.id,
           text: sendText || undefined,

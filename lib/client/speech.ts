@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Language } from "@/lib/languages";
 import { chunkText } from "@/lib/text";
-import { ApiError, apiJson, authHeaders } from "./api";
+import { ApiError, apiJson, secureFetch } from "./api";
 
 /* ------------------------------------------------------------------ */
 /* Read aloud                                                          */
@@ -145,7 +145,7 @@ export function useSpeaker(ttsLanguages: string[], dictVersion: string) {
           let p = cacheRef.current.get(cacheKey);
           if (!p) {
             p = piece.key
-              ? fetch(
+              ? secureFetch(
                   `/api/speak?lang=${encodeURIComponent(lang.id)}&key=${encodeURIComponent(piece.key)}&v=${encodeURIComponent(dictVersion)}`,
                 ).then(async (r) => {
                   if (!r.ok) throw new ApiError("voice failed", r.status);
@@ -310,7 +310,7 @@ export function useRecorder(serverVoice: boolean) {
                 const form = new FormData();
                 form.append("audio", blob, blob.type === "audio/wav" ? "question.wav" : "question");
                 form.append("language", lang.id);
-                const res = await fetch("/api/stt", { method: "POST", body: form, headers: authHeaders() });
+                const res = await secureFetch("/api/stt", { method: "POST", body: form });
                 const j = (await res.json().catch(() => ({}))) as { transcript?: string; error?: string };
                 if (!res.ok) throw new Error(j.error ?? "cantHear");
                 if (j.transcript) onText(j.transcript);
