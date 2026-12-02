@@ -4,8 +4,8 @@ import Script from "next/script";
 import { useEffect, useRef } from "react";
 
 /**
- * Opening splash (minimal): the logo and name fade in at the centre, then each glides to its
- * own place in the header while the background fades and the page appears underneath.
+ * Opening splash (minimal): the logo fades in at the centre, then glides to its place in the
+ * header while the background fades and the page appears underneath.
  *
  * The splash is in the first paint (server-rendered). The early script decides, before
  * anything shows, whether to play it: once per browser tab, never on reloads.
@@ -28,7 +28,6 @@ const EASE = "cubic-bezier(0.65, 0, 0.35, 1)";
 export default function Splash() {
   const rootRef = useRef<HTMLDivElement>(null);
   const markRef = useRef<HTMLImageElement>(null);
-  const wordRef = useRef<HTMLImageElement>(null);
 
   useEffect(() => {
     const html = document.documentElement;
@@ -57,10 +56,9 @@ export default function Splash() {
       const fade = bg?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: reduce ? 300 : MOVE_MS, easing: EASE, fill: "forwards" });
 
       if (!reduce) {
-        // Glide each piece onto its twin in the header (same image, so the hand-over is seamless).
+        // Glide the logo onto its twin in the header (same image, so the hand-over is seamless).
         const pairs: [HTMLElement | null, HTMLElement | null][] = [
           [markRef.current, document.querySelector<HTMLElement>(".site-header .brand-logo")],
-          [wordRef.current, document.querySelector<HTMLElement>(".site-header .brand-wordmark")],
         ];
         for (const [from, to] of pairs) {
           if (!from || !to) continue;
@@ -88,7 +86,7 @@ export default function Splash() {
 
     // Start the glide once the logo is actually on screen (slow phones may load it late), and
     // keep it visible long enough to read.
-    Promise.all([markRef.current, wordRef.current].map((img) => img?.decode?.().catch(() => undefined))).then(() => {
+    Promise.all([markRef.current].map((img) => img?.decode?.().catch(() => undefined))).then(() => {
       if (cancelled) return;
       timer = window.setTimeout(glide, Math.max(MIN_VISIBLE_MS, HOLD_MS - performance.now()));
     });
@@ -107,14 +105,9 @@ export default function Splash() {
         <div className="splash-bg" />
         <div className="splash-stage">
           <picture>
-            <source srcSet="/logo-mark-dark.png" media="(prefers-color-scheme: dark)" />
+            <source srcSet="/logo-dark.png" media="(prefers-color-scheme: dark)" />
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img ref={markRef} className="splash-mark" src="/logo-mark.png" alt="" width={228} height={162} fetchPriority="high" />
-          </picture>
-          <picture>
-            <source srcSet="/logo-wordmark-dark.png" media="(prefers-color-scheme: dark)" />
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img ref={wordRef} className="splash-word" src="/logo-wordmark.png" alt="" width={473} height={87} fetchPriority="high" />
+            <img ref={markRef} className="splash-logo" src="/logo.png" alt="" width={863} height={333} fetchPriority="high" />
           </picture>
         </div>
       </div>

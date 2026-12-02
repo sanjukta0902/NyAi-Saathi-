@@ -103,22 +103,12 @@ export default function App() {
         <div className="hero-wrap no-print">
           <header className="site-header">
             <div className="wrap header-row">
-              <div className="brand">
+              <div className="brand" dir="ltr">
                 <picture>
-                  <source srcSet="/logo-mark-dark.png" media="(prefers-color-scheme: dark)" />
+                  <source srcSet="/logo-dark.png" media="(prefers-color-scheme: dark)" />
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img className="brand-logo" src="/logo-mark.png" alt="" width={228} height={162} />
+                  <img className="brand-logo" src="/logo.png" alt="NyAiSaathi" width={863} height={333} />
                 </picture>
-                <div>
-                  <div className="brand-name" dir="ltr">
-                    <picture>
-                      <source srcSet="/logo-wordmark-dark.png" media="(prefers-color-scheme: dark)" />
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img className="brand-wordmark" src="/logo-wordmark.png" alt="NyAiSaathi" width={473} height={87} />
-                    </picture>
-                  </div>
-                  <div className="brand-sub">{t("brandSub")}</div>
-                </div>
               </div>
               <a className="helpline" href="tel:15100" aria-label={t("helplineAria")}>
                 <PhoneIcon size={18} />
