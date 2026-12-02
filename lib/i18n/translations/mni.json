@@ -1,5 +1,5 @@
 {
- "source": "9c6527dda76a",
+ "source": "5ecc6a31e901",
  "rightsSource": "1d92f77f5a3b",
  "translator": "gemini",
  "ui": {
@@ -40,7 +40,7 @@
   "cameraTitle": "ꯂꯥꯏꯌꯤꯛ ꯑꯗꯨꯒꯤ ꯀꯥꯛꯇ ꯂꯧꯕꯤꯌꯨ",
   "cameraTip": "ꯐꯣꯟ ꯑꯗꯨ ꯂꯥꯏꯌꯤꯛꯀꯤ ꯃꯈꯥꯗ ꯆꯨꯝꯅ ꯊꯝꯕꯤꯌꯨ꯫ ꯃꯥꯂꯦꯟ ꯄꯨꯝꯅꯃꯛ ꯐꯖꯅ ꯎꯕ ꯐꯪꯍꯟꯕꯤꯌꯨ꯫",
   "capture": "ꯀꯥꯛꯇ ꯂꯧꯕꯤꯌꯨ",
-  "switchCamera": "ꯀꯦꯃꯦꯔꯥ ꯍꯣꯡꯗोकꯄꯤꯌꯨ",
+  "switchCamera": "ꯀꯦꯃꯔꯥ ꯍꯣꯡꯗꯣꯛꯀꯥ",
   "cameraDone": "ꯂꯣꯏꯔꯦ",
   "photosTaken": "ꯂꯥꯏꯌꯤꯛ ꯀꯌꯥ ꯂꯧꯈ꯭ꯔꯦ: {n}",
   "cameraStarting": "ꯀꯦꯃꯦꯔꯥ ꯍꯧꯔꯀꯂꯤ...",

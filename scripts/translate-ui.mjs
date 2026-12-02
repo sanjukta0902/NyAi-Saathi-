@@ -56,6 +56,16 @@ const SCRIPT = {
   mni: /[ꯀ-꯿]/, sat: /[᱐-᱿]/,
 };
 
+// Letters from any of the other scripts used here. A translation must not mix them in
+// (e.g. a Bengali word inside Tamil, or Punjabi written in Shahmukhi instead of Gurmukhi).
+// The shared full stops । and ॥ (U+0964/5) are used by many Indian scripts and are allowed.
+const ALL_SCRIPTS = /[؀-ۿऀ-ॣ०-ॿঀ-৿਀-੿઀-૿଀-୿஀-௿ఀ-౿ಀ-೿ഀ-ൿ᱐-᱿ꯀ-꯿]/gu;
+function hasForeignScript(text, script) {
+  if (!script) return false;
+  for (const ch of String(text ?? "").match(ALL_SCRIPTS) ?? []) if (!script.test(ch)) return true;
+  return false;
+}
+
 function loadEnv(name) {
   if (process.env[name]?.trim()) return process.env[name].trim();
   try {
@@ -174,6 +184,7 @@ Translate everything into ${aiName}.
 Rules:
 - Use simple, warm, everyday spoken words, as a kind local paralegal would. Avoid heavy formal vocabulary.
 - Legal words people commonly say in English (bail, FIR, surety, bond, charge sheet, PDF) may stay as commonly spoken, written in the target script, with the local word if there is one.
+- Write every word in the script named above ONLY. Never mix in letters from any other Indian script (for example no Bengali or Devanagari letters inside Tamil, and Punjabi only in Gurmukhi, never Shahmukhi). Names like NyAiSaathi, PDF, FIR, DLSA may stay in English letters.
 - Keep placeholders such as {n}, {name} and {code} exactly as they are.
 - Keep numbers, section numbers, "15100", "NyAiSaathi", "DLSA", "NALSA", "BNSS", "BSA", "CrPC", "NDPS", "UAPA" and symbols such as ■, ⚠ and ✓ unchanged. Write digits as 0-9.
 - Keep the exact legal meaning of the rights cards; do not add or remove any claim.
@@ -224,9 +235,9 @@ function validate(tr, currentScript) {
   for (const [k, v] of Object.entries(EN.ui)) {
     const t = tr?.ui?.[k];
     if (typeof t !== "string" || !t.trim() || placeholders(t) !== placeholders(v)) bad.push(k);
-    else if (currentScript && !currentScript.test(t)) bad.push(k); // left in English / wrong script
+    else if (currentScript && (!currentScript.test(t) || hasForeignScript(t, currentScript))) bad.push(k); // left in English / mixed scripts
   }
-  const inScript = (s) => !currentScript || currentScript.test(s ?? "");
+  const inScript = (s) => !currentScript || (currentScript.test(s ?? "") && !hasForeignScript(s, currentScript));
   const rightsOk =
     Array.isArray(tr?.rights) &&
     tr.rights.length === EN.rights.length &&

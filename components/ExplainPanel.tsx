@@ -49,6 +49,9 @@ export default function ExplainPanel({
   const [dragging, setDragging] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
   const [status, setStatus] = useState<Status>({ kind: "idle" });
+  // True once the current photos/text have been explained: the next photo or PDF added is a new
+  // paper, so the previous paper's pages and text must not be sent along with it.
+  const [explained, setExplained] = useState(false);
   const [result, setResult] = useState<{ data: Explanation; lang: Language } | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
@@ -76,7 +79,14 @@ export default function ExplainPanel({
     setFileError(null);
     setPreparing(true);
     const added: PreparedFile[] = [];
-    let total = totalBytes;
+    const freshPaper = explained;
+    if (freshPaper) {
+      setText("");
+      setShowPaste(false);
+      setExplained(false);
+    }
+    const kept = freshPaper ? [] : files;
+    let total = freshPaper ? 0 : totalBytes;
     for (const file of Array.from(list)) {
       try {
         const p = await prepareFile(file);
@@ -84,7 +94,7 @@ export default function ExplainPanel({
           setFileError(t("tooMuch"));
           break;
         }
-        if (files.length + added.length >= 10) {
+        if (kept.length + added.length >= 10) {
           setFileError(t("maxPages"));
           break;
         }
@@ -94,7 +104,7 @@ export default function ExplainPanel({
         setFileError(t("fileError", { name: file.name }));
       }
     }
-    setFiles((f) => [...f, ...added]);
+    setFiles((f) => [...(freshPaper ? [] : f), ...added]);
     setPreparing(false);
   }
 
@@ -156,6 +166,7 @@ export default function ExplainPanel({
           if (msg.type === "progress") setStatus({ kind: "working", stage: msg.stage, chars: msg.chars });
           else if (msg.type === "result") {
             setResult({ data: msg.data, lang: requestLang });
+            setExplained(true);
             setStatus({ kind: "idle" });
             requestAnimationFrame(() =>
               document.getElementById("result")?.scrollIntoView({ behavior: "smooth", block: "start" }),
@@ -179,6 +190,7 @@ export default function ExplainPanel({
     abortRef.current?.abort();
     setFiles([]);
     setText("");
+    setExplained(false);
     setResult(null);
     setStatus({ kind: "idle" });
     setFileError(null);
@@ -323,7 +335,10 @@ export default function ExplainPanel({
             rows={7}
             placeholder={t("pastePlaceholder")}
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => {
+              setText(e.target.value);
+              setExplained(false);
+            }}
             disabled={working}
             lang="en"
             dir="ltr"

@@ -3070,3 +3070,31 @@ body::after {
     transform: translate(-50%, 10px);
   }
 }
+
+/* Dark mode: the frosted-glass panels above were light-only (white glass behind white text). */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .tab.active {
+    background: rgb(20 33 61 / 0.85);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 2px 8px -4px rgb(0 0 0 / 0.5);
+  }
+  :root:not([data-theme="light"]) .voice-card {
+    background: rgb(17 27 49 / 0.7);
+  }
+  :root:not([data-theme="light"]) .dropzone {
+    background: rgb(11 18 34 / 0.5);
+  }
+  :root:not([data-theme="light"]) .dropzone .btn-big,
+  :root:not([data-theme="light"]) .btn:not(.btn-primary):not(.btn-accent):not(.mic.is-recording) {
+    background: rgb(20 33 61 / 0.75);
+    color: #fff;
+    border-color: rgb(255 255 255 / 0.14);
+  }
+  :root:not([data-theme="light"]) .input {
+    background: rgb(11 18 34 / 0.8);
+    color: var(--ink);
+    border-color: var(--line);
+  }
+  :root:not([data-theme="light"]) .input::placeholder {
+    color: rgb(180 188 203 / 0.7);
+  }
+}

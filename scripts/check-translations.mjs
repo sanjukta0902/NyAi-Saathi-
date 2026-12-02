@@ -16,6 +16,17 @@ const SCRIPT = {
   ks: /[؀-ۿ]/, sd: /[؀-ۿ]/, ur: /[؀-ۿ]/,
   mni: /[ꯀ-꯿]/, sat: /[᱐-᱿]/,
 };
+// Letters from any of the other scripts used here. A translation must not mix them in
+// (e.g. a Bengali word inside Tamil, or Punjabi written in Shahmukhi instead of Gurmukhi).
+// The shared full stops । and ॥ (U+0964/5) are used by many Indian scripts and are allowed.
+const ALL_SCRIPTS = /[؀-ۿऀ-ॣ०-ॿঀ-৿਀-੿઀-૿଀-୿஀-௿ఀ-౿ಀ-೿ഀ-ൿ᱐-᱿ꯀ-꯿]/gu;
+function hasForeignScript(text, script) {
+  if (!script) return false;
+  for (const ch of String(text ?? "").match(ALL_SCRIPTS) ?? []) if (!script.test(ch)) return true;
+  return false;
+}
+const good = (id, t) => SCRIPT[id].test(t) && !hasForeignScript(t, SCRIPT[id]);
+
 const total = Object.keys(EN.ui).length;
 const bad = [];
 for (const id of Object.keys(SCRIPT)) {
@@ -27,8 +38,8 @@ for (const id of Object.keys(SCRIPT)) {
     bad.push(id);
     continue;
   }
-  const ui = Object.keys(EN.ui).filter((k) => f.ui?.[k] && SCRIPT[id].test(f.ui[k])).length;
-  const rights = (f.rights ?? []).filter((r) => SCRIPT[id].test(r.title) && SCRIPT[id].test(r.body)).length;
+  const ui = Object.keys(EN.ui).filter((k) => f.ui?.[k] && good(id, f.ui[k])).length;
+  const rights = (f.rights ?? []).filter((r) => good(id, r.title) && good(id, r.body)).length;
   const ok = ui === total && rights === EN.rights.length;
   if (!ok) bad.push(id);
   console.log(`${id.padEnd(4)} screen ${ui}/${total}  rights ${rights}/${EN.rights.length}  ${ok ? "OK" : "NEEDS WORK"}`);
