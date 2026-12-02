@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { Language } from "@/lib/languages";
-import type { Explanation } from "@/lib/schemas";
+import type { DocumentCategory, Explanation } from "@/lib/schemas";
 import { ListenButton } from "./Speaker";
 import { PrintIcon } from "./icons";
 
@@ -16,8 +16,35 @@ const BAIL_LABEL: Record<Explanation["bail"]["status"], { en: string; tone: stri
   unclear: { en: "Bail status unclear", tone: "warn" },
 };
 
-export default function ResultView({ data, lang }: { data: Explanation; lang: Language }) {
+const CATEGORY_LABEL: Record<DocumentCategory, { en: string; tone: string }> = {
+  bail_order: { en: "Bail order", tone: "good" },
+  bail_rejection: { en: "Bail rejected", tone: "bad" },
+  bail_bond: { en: "Bail bond / surety form", tone: "neutral" },
+  remand_order: { en: "Remand (custody) order", tone: "warn" },
+  charge_sheet: { en: "Charge sheet", tone: "warn" },
+  fir: { en: "FIR (police complaint)", tone: "neutral" },
+  summons: { en: "Summons", tone: "warn" },
+  warrant: { en: "Warrant", tone: "bad" },
+  judgment: { en: "Judgment", tone: "warn" },
+  court_notice: { en: "Court notice / order", tone: "neutral" },
+  prison_document: { en: "Prison document", tone: "neutral" },
+  other_legal: { en: "Other legal paper", tone: "neutral" },
+  not_legal: { en: "Not a legal document", tone: "neutral" },
+};
+
+export default function ResultView({
+  data,
+  lang,
+  onReexplain,
+}: {
+  data: Explanation;
+  lang: Language;
+  onReexplain: (correctedText: string) => void;
+}) {
   const [showEnglish, setShowEnglish] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [ocrText, setOcrText] = useState(data.extracted_text);
+  const [copied, setCopied] = useState(false);
   const dir = lang.rtl ? "rtl" : "ltr";
   const L = (b: Bi) => b.local || b.english;
 
@@ -31,8 +58,24 @@ export default function ResultView({ data, lang }: { data: Explanation; lang: La
   ]
     .filter(Boolean)
     .join(" ");
+  const spoken = data.spoken_script?.trim() || fullText;
 
   const bail = BAIL_LABEL[data.bail.status];
+  const category = CATEGORY_LABEL[data.category] ?? CATEGORY_LABEL.other_legal;
+  const importantMissing = data.missing_info.filter((m) => m.severity === "important").length;
+
+  async function copyQuestions() {
+    const text = data.lawyer_questions
+      .map((q, i) => `${i + 1}. ${q.question.english}${lang.id !== "en" ? `\n   (${q.question.local})` : ""}`)
+      .join("\n");
+    try {
+      await navigator.clipboard.writeText(`Questions for the lawyer\n\n${text}`);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      /* clipboard blocked */
+    }
+  }
   const caseRows = Object.entries({
     Court: data.case_details.court,
     "Case number": data.case_details.case_number,
@@ -47,6 +90,14 @@ export default function ResultView({ data, lang }: { data: Explanation; lang: La
       <div className="result-head">
         <div>
           <p className="eyebrow">Explanation · {lang.name}</p>
+          <div className="row wrap-row category-row">
+            <span className={`badge badge-${category.tone} badge-sm`}>{category.en}</span>
+            {data.category_confidence !== "high" && (
+              <span className="muted small">
+                ({data.category_confidence === "low" ? "not sure" : "probably"} — check with a lawyer)
+              </span>
+            )}
+          </div>
           <h2 id="result-h" lang={lang.bcp47} dir={dir}>
             {L(data.document_type)}
           </h2>
@@ -63,17 +114,43 @@ export default function ResultView({ data, lang }: { data: Explanation; lang: La
         </div>
       </div>
 
-      {(!data.readable || !data.is_legal_document) && (
+      {(!data.readable || data.category === "not_legal") && (
         <div className="alert alert-warn" role="alert">
           {!data.readable
-            ? "The photo was hard to read. Please take a clearer photo in good light, with the whole page visible, and try again."
+            ? "Parts of the photo were hard to read. Take a clearer photo in good light with the whole page visible, or correct the text below under “Text read from the document” and explain again."
             : "This does not look like a court or police document."}
         </div>
       )}
 
-      <div className="listen-all no-print">
-        <ListenButton id="all" text={fullText} lang={lang} label="Listen to everything · सब सुनें" big />
+      <div className="voice-card no-print">
+        <div className="voice-text">
+          <strong>Hear the explanation</strong>
+          <span lang="hi">सुनकर समझें · for anyone who cannot read</span>
+        </div>
+        <ListenButton id="spoken" text={spoken} lang={lang} label="Play · सुनें" big />
       </div>
+
+      {data.key_points.length > 0 && (
+        <section className="r-section key-points" aria-label="Most important">
+          <h3>
+            Most important <span className="muted small">· सबसे ज़रूरी</span>
+          </h3>
+          <ol className="list numbered">
+            {data.key_points.map((k, i) => (
+              <li key={i} className="list-item key-point">
+                <BiText b={k} lang={lang} showEnglish={showEnglish} id={`key-${i}`} large />
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+
+      {importantMissing > 0 && (
+        <a href="#missing" className="alert alert-warn missing-jump no-print">
+          ⚠ {importantMissing} important {importantMissing === 1 ? "thing is" : "things are"} missing or unclear in
+          this paper. See below.
+        </a>
+      )}
 
       {data.bail.status !== "not_applicable" && (
         <Section title="Bail" en="Bail status">
@@ -135,6 +212,52 @@ export default function ResultView({ data, lang }: { data: Explanation; lang: La
             ))}
           </ol>
         </Section>
+      )}
+
+      {data.missing_info.length > 0 && (
+        <section className="r-section" id="missing">
+          <h3>
+            Missing or unclear in this paper <span className="muted small">· कागज़ में क्या कमी है</span>
+          </h3>
+          <ul className="list">
+            {data.missing_info.map((m, i) => (
+              <li key={i} className={`list-item ${m.severity === "important" ? "missing-important" : ""}`}>
+                {m.severity === "important" && <span className="badge badge-bad badge-sm">Important</span>}
+                <BiText b={m.item} lang={lang} showEnglish={showEnglish} id={`miss-${i}`} />
+                <p className="why" lang={lang.bcp47} dir={dir}>
+                  {L(m.why_it_matters)}
+                </p>
+                {showEnglish && lang.id !== "en" && <p className="english">{m.why_it_matters.english}</p>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {data.lawyer_questions.length > 0 && (
+        <section className="r-section">
+          <div className="row wrap-row section-head">
+            <h3>
+              Questions to ask your lawyer <span className="muted small">· वकील से पूछें</span>
+            </h3>
+            <button type="button" className="btn btn-ghost no-print" onClick={copyQuestions}>
+              {copied ? "Copied ✓" : "Copy for lawyer"}
+            </button>
+          </div>
+          <p className="muted small">
+            Show these to your legal aid lawyer. The English line under each question is for the lawyer.
+          </p>
+          <ol className="list numbered">
+            {data.lawyer_questions.map((q, i) => (
+              <li key={i} className="list-item">
+                <BiText b={q.question} lang={lang} showEnglish={lang.id !== "en"} id={`q-${i}`} />
+                <p className="why" lang={lang.bcp47} dir={dir}>
+                  {L(q.why)}
+                </p>
+              </li>
+            ))}
+          </ol>
+        </section>
       )}
 
       {data.charges.length > 0 && (
@@ -203,9 +326,49 @@ export default function ResultView({ data, lang }: { data: Explanation; lang: La
       )}
 
       {data.extracted_text && (
-        <details className="original-text">
-          <summary>Original English text (as read from the document)</summary>
-          <pre>{data.extracted_text}</pre>
+        <details className="original-text" open={!data.readable || undefined}>
+          <summary>Text read from the document (OCR)</summary>
+          <p className="muted small no-print">
+            Compare this with the paper. If a word, amount or date was read wrongly, correct it here and explain again.
+          </p>
+          {editing ? (
+            <>
+              <textarea
+                className="input textarea"
+                rows={14}
+                value={ocrText}
+                onChange={(e) => setOcrText(e.target.value)}
+                aria-label="Corrected document text"
+              />
+              <div className="row wrap-row no-print" style={{ marginTop: 8 }}>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={!ocrText.trim()}
+                  onClick={() => onReexplain(ocrText)}
+                >
+                  Explain again with this text
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => {
+                    setOcrText(data.extracted_text);
+                    setEditing(false);
+                  }}
+                >
+                  Cancel
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <pre>{data.extracted_text}</pre>
+              <button type="button" className="btn no-print" onClick={() => setEditing(true)}>
+                Correct the text
+              </button>
+            </>
+          )}
         </details>
       )}
 

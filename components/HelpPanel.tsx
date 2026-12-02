@@ -21,8 +21,17 @@ export default function HelpPanel() {
             next.
           </li>
           <li>
-            <strong>Press “Listen”</strong> to have it read aloud — useful when the person cannot read. Turn on
-            <em> Show English</em> to check the translation against the original.
+            <strong>Press “Play” under “Hear the explanation”</strong> for a spoken explanation made for listening —
+            for anyone who cannot read. Every section also has its own Listen button. Turn on <em>Show English</em> to
+            check the translation against the original.
+          </li>
+          <li>
+            Check <strong>“Missing or unclear in this paper”</strong> (for example a missing hearing date, bond amount
+            or page) and use <strong>“Questions to ask your lawyer”</strong>. “Copy for lawyer” copies them in English.
+          </li>
+          <li>
+            If the photo was misread, open <strong>“Text read from the document”</strong>, correct it, and press{" "}
+            <em>Explain again with this text</em>.
           </li>
           <li>
             <strong>Ask questions</strong> by typing or with the microphone. Answers are read aloud.

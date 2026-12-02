@@ -15,7 +15,7 @@ type Status =
   | { kind: "error"; message: string };
 
 // Rough size of a typical explanation, used only to move the progress bar.
-const EXPECTED_CHARS = 9000;
+const EXPECTED_CHARS = 15000;
 
 export default function ExplainPanel({ lang, serverVoice }: { lang: Language; serverVoice: boolean }) {
   const [files, setFiles] = useState<PreparedFile[]>([]);
@@ -59,20 +59,29 @@ export default function ExplainPanel({ lang, serverVoice }: { lang: Language; se
     setPreparing(false);
   }
 
-  async function explain() {
+  /** With `correctedText`, explains that text instead of the photos (after the user fixed OCR mistakes). */
+  async function explain(correctedText?: string) {
     abortRef.current?.abort();
     const ctrl = new AbortController();
     abortRef.current = ctrl;
     setStatus({ kind: "working", stage: "uploading", chars: 0 });
+    if (correctedText !== undefined) {
+      setText(correctedText);
+      setShowPaste(true);
+      setFiles([]);
+      document.getElementById("go-h")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
     const requestLang = lang;
+    const sendText = (correctedText ?? text).trim();
+    const sendFiles = correctedText !== undefined ? [] : files;
     try {
       const res = await fetch("/api/explain", {
         method: "POST",
         headers: authHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({
           language: requestLang.id,
-          text: text.trim() || undefined,
-          files: files.map((f) => ({ mediaType: f.mediaType, data: f.data })),
+          text: sendText || undefined,
+          files: sendFiles.map((f) => ({ mediaType: f.mediaType, data: f.data })),
         }),
         signal: ctrl.signal,
       });
@@ -248,7 +257,7 @@ export default function ExplainPanel({ lang, serverVoice }: { lang: Language; se
           <p className="note">The explanation below is in {result.lang.name}. Press the button to explain it again in {lang.name}.</p>
         )}
         <div className="row wrap-row">
-          <button type="button" className="btn btn-primary btn-big" disabled={!canExplain} onClick={explain}>
+          <button type="button" className="btn btn-primary btn-big" disabled={!canExplain} onClick={() => explain()}>
             {working ? <Spinner size={22} /> : null}
             <span>
               {working ? "Working…" : `Explain in ${lang.native}`}
@@ -290,7 +299,12 @@ export default function ExplainPanel({ lang, serverVoice }: { lang: Language; se
 
       {result && (
         <>
-          <ResultView data={result.data} lang={result.lang} />
+          <ResultView
+            key={`${result.lang.id}-${result.data.extracted_text.length}-${result.data.summary.english.length}`}
+            data={result.data}
+            lang={result.lang}
+            onReexplain={(t) => explain(t)}
+          />
           <AskPanel
             key={`${result.lang.id}-${result.data.extracted_text.length}`}
             lang={lang}

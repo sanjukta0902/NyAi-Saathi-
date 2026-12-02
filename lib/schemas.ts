@@ -6,15 +6,40 @@ const Bi = z.strictObject({
   english: z.string().describe("The same text in simple English."),
 });
 
+export const DOCUMENT_CATEGORIES = [
+  "bail_order",
+  "bail_rejection",
+  "bail_bond",
+  "remand_order",
+  "charge_sheet",
+  "fir",
+  "summons",
+  "warrant",
+  "judgment",
+  "court_notice",
+  "prison_document",
+  "other_legal",
+  "not_legal",
+] as const;
+export type DocumentCategory = (typeof DOCUMENT_CATEGORIES)[number];
+
 export const ExplanationSchema = z.strictObject({
-  is_legal_document: z
-    .boolean()
-    .describe("False if the input is not a court, police or prison document."),
+  // Read first, explain second: transcribing the whole text up front makes the explanation more accurate.
+  extracted_text: z
+    .string()
+    .describe("Step 1 (OCR): the full original text of the document, transcribed faithfully, page by page. Mark unreadable parts as [unreadable]."),
   readable: z
     .boolean()
     .describe("False if the image is too blurry, cut off or dark to read reliably."),
-  document_type: Bi.describe("What kind of document this is, e.g. bail order, bail bond, charge sheet."),
-  summary: Bi.describe("3 to 6 short sentences: what this paper says and what it means for the person."),
+  category: z
+    .enum(DOCUMENT_CATEGORIES)
+    .describe("Step 2: the type of document. bail_rejection = bail application dismissed/rejected."),
+  category_confidence: z.enum(["high", "medium", "low"]),
+  document_type: Bi.describe("Specific name of the document, e.g. 'Bail order of the Chief Judicial Magistrate'."),
+  key_points: z
+    .array(Bi)
+    .describe("The 3 most important things for the person, each one short simple sentence. Most important first."),
+  summary: Bi.describe("Plain-language explanation in 4 to 8 short sentences: what this paper means for the person's life. NOT a translation of the paper."),
   case_details: z.strictObject({
     court: z.string(),
     case_number: z.string(),
@@ -54,6 +79,23 @@ export const ExplanationSchema = z.strictObject({
     }),
   ),
   next_steps: z.array(Bi).describe("Concrete practical steps, in order."),
+  missing_info: z
+    .array(
+      z.strictObject({
+        item: Bi.describe("What is missing, incomplete or unclear in the document itself."),
+        why_it_matters: Bi.describe("Why this matters for the person, in one short sentence."),
+        severity: z.enum(["important", "minor"]),
+      }),
+    )
+    .describe("Information a document of this category normally contains but this one lacks or leaves unclear."),
+  lawyer_questions: z
+    .array(
+      z.strictObject({
+        question: Bi.describe("A short, specific question the person or family should ask their lawyer."),
+        why: Bi.describe("Why this question helps, in one short sentence."),
+      }),
+    )
+    .describe("4 to 7 questions based on THIS document, most useful first."),
   terms: z.array(
     z.strictObject({
       term: z.string().describe("The legal word or phrase as it appears, e.g. 'surety', 'personal bond'."),
@@ -62,10 +104,10 @@ export const ExplanationSchema = z.strictObject({
   ),
   warnings: z
     .array(Bi)
-    .describe("Anything unclear, unreadable, or that must be checked with a lawyer."),
-  extracted_text: z
+    .describe("Doubts about reading or interpreting this document that must be checked with a lawyer."),
+  spoken_script: z
     .string()
-    .describe("The full original text of the document, transcribed as faithfully as possible."),
+    .describe("A complete explanation written to be HEARD, in the reader's language only, as described in the instructions."),
 });
 
 export type Explanation = z.infer<typeof ExplanationSchema>;

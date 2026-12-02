@@ -643,6 +643,72 @@ main.wrap {
   padding-top: 12px;
 }
 
+/* Category, voice mode, key points, missing info, lawyer questions */
+.category-row {
+  margin-bottom: 6px;
+}
+.voice-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: var(--brand-soft);
+  border: 1.5px solid color-mix(in srgb, var(--brand) 35%, transparent);
+  border-radius: 16px;
+  padding: 14px 16px;
+  margin: 6px 0 4px;
+}
+.voice-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.35;
+}
+.voice-text strong {
+  font-size: 1.08rem;
+}
+.voice-text span {
+  font-size: 0.85rem;
+  color: var(--ink-2);
+}
+.voice-card .listen-big {
+  background: var(--brand);
+  color: var(--brand-ink);
+  min-height: 60px;
+  padding: 10px 26px;
+  font-size: 1.1rem;
+}
+.voice-card .listen-big.is-playing {
+  background: var(--surface);
+  color: var(--brand);
+}
+.key-points .key-point {
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+}
+.missing-jump {
+  display: block;
+  text-decoration: none;
+  font-weight: 600;
+  margin-top: 8px;
+}
+.missing-important {
+  border-left: 4px solid var(--bad);
+}
+.missing-important .badge {
+  margin-bottom: 6px;
+}
+.why {
+  margin: 6px 0 0;
+  font-size: 0.92rem;
+  color: var(--ink-2);
+}
+.section-head {
+  justify-content: space-between;
+}
+.section-head h3 {
+  margin: 0;
+}
+
 /* Listen button */
 .listen {
   display: inline-flex;

@@ -8,8 +8,12 @@ Built for legal-aid lawyers, paralegal volunteers, jail staff and family members
 
 | Feature | How |
 |---|---|
-| **Read the paper** | Take a photo of each page (or upload a PDF, or paste text). Photos are compressed in the browser so they upload over weak networks. |
-| **Explain in plain words** | The AI reads the document and returns a structured explanation: bail status, amounts, every condition, important dates, charges with plain meanings, legal terms, next steps, and warnings about anything unclear. |
+| **Read the paper (OCR)** | Take a photo of each page (or upload a PDF, or paste text). Photos are compressed in the browser so they upload over weak networks. The text read from the paper is shown and can be corrected, then explained again. |
+| **Document classification** | Each paper is classified (bail order, bail rejection, bail bond, remand order, charge sheet, FIR, summons, warrant, judgment, court notice, prison document…) and the explanation is tailored to the type. |
+| **Plain-language explanation** | Not a word-for-word translation: the 3 most important points, what the paper means for the person, bail status, amounts, every condition, dates, charges, legal terms and next steps. |
+| **Missing information detector** | Flags what a paper of that type should contain but doesn't: hearing date, bond amount, number of sureties, vague conditions, missing pages, unreadable parts. |
+| **Lawyer question generator** | 4–7 specific questions to ask the legal aid lawyer, in the person's language with English underneath; one tap copies them. |
+| **Voice explanation** | A separate explanation written to be heard, for people who cannot read, behind one big Play button. |
 | **13 languages** | Hindi, Bengali, Marathi, Telugu, Tamil, Gujarati, Kannada, Malayalam, Odia, Punjabi, Assamese, Urdu, simple English. |
 | **Read aloud** | Every section has a Listen button, plus "Listen to everything". Uses Gemini's free voices (all languages except Urdu), or Sarvam AI voices if configured, otherwise the device's own voices. |
 | **Ask questions by voice** | Speak or type a question; the answer comes back in the same language and is read aloud automatically. |
