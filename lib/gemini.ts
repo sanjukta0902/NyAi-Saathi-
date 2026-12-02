@@ -329,13 +329,15 @@ function findAudio(node: unknown, depth = 0): string | null {
 }
 
 // The two free voice models have separate quotas; use the second when the first is busy or used up.
-const TTS_MODELS = [...new Set([GEMINI_TTS_MODEL, "gemini-3.8-flash-tts"])];
+const FULL_TTS_MODEL = "gemini-3.8-flash-tts";
+const TTS_MODELS = [...new Set([GEMINI_TTS_MODEL, FULL_TTS_MODEL])];
 
 /** Text to speech. Returns base64 WAV (24 kHz mono). WAV only accepts the 24 kHz default. */
-export async function geminiSpeak(text: string): Promise<string> {
+export async function geminiSpeak(text: string, opts: { preferFull?: boolean } = {}): Promise<string> {
   const key = requireKey();
+  const models = opts.preferFull ? [...new Set([FULL_TTS_MODEL, ...TTS_MODELS])] : TTS_MODELS;
   let res: Response | null = null;
-  for (const model of TTS_MODELS) {
+  for (const model of models) {
     res = await fetch(`${BASE}/interactions`, {
       method: "POST",
       headers: { "x-goog-api-key": key, "Content-Type": "application/json" },

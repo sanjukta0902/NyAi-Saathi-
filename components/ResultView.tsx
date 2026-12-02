@@ -1,35 +1,37 @@
 "use client";
 
 import { useState } from "react";
+import type { UiKey } from "@/lib/i18n";
 import type { Language } from "@/lib/languages";
 import type { DocumentCategory, Explanation } from "@/lib/schemas";
+import { useI18n } from "./I18n";
 import { ListenButton } from "./Speaker";
 import { PrintIcon } from "./icons";
 
 type Bi = { local: string; english: string };
 
-const BAIL_LABEL: Record<Explanation["bail"]["status"], { en: string; tone: string }> = {
-  granted: { en: "Bail granted", tone: "good" },
-  rejected: { en: "Bail rejected", tone: "bad" },
-  pending: { en: "Bail pending", tone: "warn" },
-  not_applicable: { en: "No bail decision in this paper", tone: "neutral" },
-  unclear: { en: "Bail status unclear", tone: "warn" },
+const BAIL_LABEL: Record<Explanation["bail"]["status"], { key: UiKey; tone: string }> = {
+  granted: { key: "bailGranted", tone: "good" },
+  rejected: { key: "bailRejected", tone: "bad" },
+  pending: { key: "bailPending", tone: "warn" },
+  not_applicable: { key: "bailNone", tone: "neutral" },
+  unclear: { key: "bailUnclear", tone: "warn" },
 };
 
-const CATEGORY_LABEL: Record<DocumentCategory, { en: string; tone: string }> = {
-  bail_order: { en: "Bail order", tone: "good" },
-  bail_rejection: { en: "Bail rejected", tone: "bad" },
-  bail_bond: { en: "Bail bond / surety form", tone: "neutral" },
-  remand_order: { en: "Remand (custody) order", tone: "warn" },
-  charge_sheet: { en: "Charge sheet", tone: "warn" },
-  fir: { en: "FIR (police complaint)", tone: "neutral" },
-  summons: { en: "Summons", tone: "warn" },
-  warrant: { en: "Warrant", tone: "bad" },
-  judgment: { en: "Judgment", tone: "warn" },
-  court_notice: { en: "Court notice / order", tone: "neutral" },
-  prison_document: { en: "Prison document", tone: "neutral" },
-  other_legal: { en: "Other legal paper", tone: "neutral" },
-  not_legal: { en: "Not a legal document", tone: "neutral" },
+const CATEGORY_LABEL: Record<DocumentCategory, { key: UiKey; tone: string }> = {
+  bail_order: { key: "catBailOrder", tone: "good" },
+  bail_rejection: { key: "catBailRejection", tone: "bad" },
+  bail_bond: { key: "catBailBond", tone: "neutral" },
+  remand_order: { key: "catRemandOrder", tone: "warn" },
+  charge_sheet: { key: "catChargeSheet", tone: "warn" },
+  fir: { key: "catFir", tone: "neutral" },
+  summons: { key: "catSummons", tone: "warn" },
+  warrant: { key: "catWarrant", tone: "bad" },
+  judgment: { key: "catJudgment", tone: "warn" },
+  court_notice: { key: "catCourtNotice", tone: "neutral" },
+  prison_document: { key: "catPrisonDocument", tone: "neutral" },
+  other_legal: { key: "catOtherLegal", tone: "neutral" },
+  not_legal: { key: "catNotLegal", tone: "neutral" },
 };
 
 export default function ResultView({
@@ -38,9 +40,11 @@ export default function ResultView({
   onReexplain,
 }: {
   data: Explanation;
+  /** Language the explanation was written in (screen labels follow the chosen language). */
   lang: Language;
   onReexplain: (correctedText: string) => void;
 }) {
+  const { t } = useI18n();
   const [showEnglish, setShowEnglish] = useState(false);
   const [editing, setEditing] = useState(false);
   const [ocrText, setOcrText] = useState(data.extracted_text);
@@ -76,65 +80,67 @@ export default function ResultView({
       /* clipboard blocked */
     }
   }
-  const caseRows = Object.entries({
-    Court: data.case_details.court,
-    "Case number": data.case_details.case_number,
-    "FIR number": data.case_details.fir_number,
-    "Police station": data.case_details.police_station,
-    "Date of order": data.case_details.order_date,
-    Judge: data.case_details.judge,
-  }).filter(([, v]) => v);
+  const caseRows: [UiKey, string][] = (
+    [
+      ["caseCourt", data.case_details.court],
+      ["caseNumber", data.case_details.case_number],
+      ["caseFir", data.case_details.fir_number],
+      ["casePoliceStation", data.case_details.police_station],
+      ["caseDate", data.case_details.order_date],
+      ["caseJudge", data.case_details.judge],
+    ] as [UiKey, string][]
+  ).filter(([, v]) => v);
 
   return (
     <article id="result" className="card result" aria-labelledby="result-h">
       <div className="result-head">
         <div>
-          <p className="eyebrow">Explanation · {lang.name}</p>
+          <p className="eyebrow">
+            {t("explanationLabel")} · {lang.native}
+          </p>
           <div className="row wrap-row category-row">
-            <span className={`badge badge-${category.tone} badge-sm`}>{category.en}</span>
+            <span className={`badge badge-${category.tone} badge-sm`}>{t(category.key)}</span>
             {data.category_confidence !== "high" && (
-              <span className="muted small">
-                ({data.category_confidence === "low" ? "not sure" : "probably"} — check with a lawyer)
-              </span>
+              <span className="muted small">{t(data.category_confidence === "low" ? "confidenceLow" : "confidenceMedium")}</span>
             )}
           </div>
           <h2 id="result-h" lang={lang.bcp47} dir={dir}>
             {L(data.document_type)}
           </h2>
-          {lang.id !== "en" && <p className="muted small">{data.document_type.english}</p>}
+          {showEnglish && lang.id !== "en" && (
+            <p className="muted small" lang="en" dir="ltr">
+              {data.document_type.english}
+            </p>
+          )}
         </div>
-        <div className="row no-print">
+        <div className="row wrap-row no-print">
           <label className="toggle">
             <input type="checkbox" checked={showEnglish} onChange={(e) => setShowEnglish(e.target.checked)} />
-            <span>Show English (for lawyer / paralegal)</span>
+            <span>{t("showEnglish")}</span>
           </label>
           <button type="button" className="btn btn-ghost" onClick={() => window.print()}>
-            <PrintIcon size={18} /> <span>Print</span>
+            <PrintIcon size={18} /> <span>{t("print")}</span>
           </button>
         </div>
       </div>
 
       {(!data.readable || data.category === "not_legal") && (
         <div className="alert alert-warn" role="alert">
-          {!data.readable
-            ? "Parts of the photo were hard to read. Take a clearer photo in good light with the whole page visible, or correct the text below under “Text read from the document” and explain again."
-            : "This does not look like a court or police document."}
+          {!data.readable ? t("hardToRead") : t("notLegal")}
         </div>
       )}
 
       <div className="voice-card no-print">
         <div className="voice-text">
-          <strong>Hear the explanation</strong>
-          <span lang="hi">सुनकर समझें · for anyone who cannot read</span>
+          <strong>{t("hearExplanation")}</strong>
+          <span>{t("hearHint")}</span>
         </div>
-        <ListenButton id="spoken" text={spoken} lang={lang} label="Play · सुनें" big />
+        <ListenButton id="spoken" text={spoken} lang={lang} label={t("play")} big />
       </div>
 
       {data.key_points.length > 0 && (
-        <section className="r-section key-points" aria-label="Most important">
-          <h3>
-            Most important <span className="muted small">· सबसे ज़रूरी</span>
-          </h3>
+        <section className="r-section key-points" aria-label={t("mostImportant")}>
+          <h3>{t("mostImportant")}</h3>
           <ol className="list numbered">
             {data.key_points.map((k, i) => (
               <li key={i} className="list-item key-point">
@@ -147,28 +153,29 @@ export default function ResultView({
 
       {importantMissing > 0 && (
         <a href="#missing" className="alert alert-warn missing-jump no-print">
-          ⚠ {importantMissing} important {importantMissing === 1 ? "thing is" : "things are"} missing or unclear in
-          this paper. See below.
+          {t("missingJump", { n: importantMissing })}
         </a>
       )}
 
       {data.bail.status !== "not_applicable" && (
-        <Section title="Bail" en="Bail status">
-          <div className={`badge badge-${bail.tone}`}>{bail.en}</div>
+        <Section title={t("secBail")}>
+          <div className={`badge badge-${bail.tone}`}>{t(bail.key)}</div>
           <BiText b={data.bail.explanation} lang={lang} showEnglish={showEnglish} id="bail" />
         </Section>
       )}
 
-      <Section title="What this paper says" en="Summary">
+      <Section title={t("secSummary")}>
         <BiText b={data.summary} lang={lang} showEnglish={showEnglish} id="summary" large />
       </Section>
 
       {data.amounts.length > 0 && (
-        <Section title="Money / bond amounts" en="Amounts">
+        <Section title={t("secAmounts")}>
           <ul className="list">
             {data.amounts.map((a, i) => (
               <li key={i} className="list-item">
-                <div className="amount">{a.amount}</div>
+                <div className="amount" dir="ltr">
+                  {a.amount}
+                </div>
                 <BiText b={a.what} lang={lang} showEnglish={showEnglish} id={`amt-${i}`} suffix={`: ${a.amount}`} />
               </li>
             ))}
@@ -177,12 +184,16 @@ export default function ResultView({
       )}
 
       {data.conditions.length > 0 && (
-        <Section title="Conditions you must follow" en="Bail conditions">
+        <Section title={t("secConditions")}>
           <ol className="list numbered">
             {data.conditions.map((c, i) => (
               <li key={i} className="list-item">
                 <BiText b={c.meaning} lang={lang} showEnglish={showEnglish} id={`cond-${i}`} />
-                {showEnglish && c.original && <p className="original">“{c.original}”</p>}
+                {showEnglish && c.original && (
+                  <p className="original" lang="en" dir="ltr">
+                    “{c.original}”
+                  </p>
+                )}
               </li>
             ))}
           </ol>
@@ -190,11 +201,13 @@ export default function ResultView({
       )}
 
       {data.important_dates.length > 0 && (
-        <Section title="Important dates" en="Dates">
+        <Section title={t("secDates")}>
           <ul className="list">
             {data.important_dates.map((d, i) => (
               <li key={i} className="list-item">
-                <div className="date">{d.date}</div>
+                <div className="date" dir="ltr">
+                  {d.date}
+                </div>
                 <BiText b={d.what} lang={lang} showEnglish={showEnglish} id={`date-${i}`} prefix={`${d.date}: `} />
               </li>
             ))}
@@ -203,7 +216,7 @@ export default function ResultView({
       )}
 
       {data.next_steps.length > 0 && (
-        <Section title="What to do next" en="Next steps">
+        <Section title={t("secNext")}>
           <ol className="list numbered">
             {data.next_steps.map((s, i) => (
               <li key={i} className="list-item">
@@ -216,18 +229,20 @@ export default function ResultView({
 
       {data.missing_info.length > 0 && (
         <section className="r-section" id="missing">
-          <h3>
-            Missing or unclear in this paper <span className="muted small">· कागज़ में क्या कमी है</span>
-          </h3>
+          <h3>{t("secMissing")}</h3>
           <ul className="list">
             {data.missing_info.map((m, i) => (
               <li key={i} className={`list-item ${m.severity === "important" ? "missing-important" : ""}`}>
-                {m.severity === "important" && <span className="badge badge-bad badge-sm">Important</span>}
+                {m.severity === "important" && <span className="badge badge-bad badge-sm">{t("important")}</span>}
                 <BiText b={m.item} lang={lang} showEnglish={showEnglish} id={`miss-${i}`} />
                 <p className="why" lang={lang.bcp47} dir={dir}>
                   {L(m.why_it_matters)}
                 </p>
-                {showEnglish && lang.id !== "en" && <p className="english">{m.why_it_matters.english}</p>}
+                {showEnglish && lang.id !== "en" && (
+                  <p className="english" lang="en" dir="ltr">
+                    {m.why_it_matters.english}
+                  </p>
+                )}
               </li>
             ))}
           </ul>
@@ -237,16 +252,12 @@ export default function ResultView({
       {data.lawyer_questions.length > 0 && (
         <section className="r-section">
           <div className="row wrap-row section-head">
-            <h3>
-              Questions to ask your lawyer <span className="muted small">· वकील से पूछें</span>
-            </h3>
+            <h3>{t("secQuestions")}</h3>
             <button type="button" className="btn btn-ghost no-print" onClick={copyQuestions}>
-              {copied ? "Copied ✓" : "Copy for lawyer"}
+              {copied ? t("copied") : t("copyForLawyer")}
             </button>
           </div>
-          <p className="muted small">
-            Show these to your legal aid lawyer. The English line under each question is for the lawyer.
-          </p>
+          <p className="muted small">{t("questionsHint")}</p>
           <ol className="list numbered">
             {data.lawyer_questions.map((q, i) => (
               <li key={i} className="list-item">
@@ -261,18 +272,18 @@ export default function ResultView({
       )}
 
       {data.charges.length > 0 && (
-        <Section title="Charges (sections of law)" en="Charges">
+        <Section title={t("secCharges")}>
           <ul className="list">
             {data.charges.map((c, i) => (
               <li key={i} className="list-item">
                 <div className="row wrap-row">
-                  <strong>
+                  <strong dir="ltr">
                     {c.section}
                     {c.law ? `, ${c.law}` : ""}
                   </strong>
                   {c.bailable !== "unknown" && (
                     <span className={`badge badge-${c.bailable === "bailable" ? "good" : "warn"} badge-sm`}>
-                      {c.bailable === "bailable" ? "Bailable" : "Non-bailable"}
+                      {c.bailable === "bailable" ? t("bailable") : t("nonBailable")}
                     </span>
                   )}
                 </div>
@@ -284,13 +295,13 @@ export default function ResultView({
       )}
 
       {data.terms.length > 0 && (
-        <Section title="Words used in this paper" en="Legal terms">
+        <Section title={t("secTerms")}>
           <dl className="terms">
-            {data.terms.map((t, i) => (
+            {data.terms.map((term, i) => (
               <div key={i} className="term">
-                <dt>{t.term}</dt>
+                <dt>{term.term}</dt>
                 <dd>
-                  <BiText b={t.meaning} lang={lang} showEnglish={showEnglish} id={`term-${i}`} prefix={`${t.term}: `} />
+                  <BiText b={term.meaning} lang={lang} showEnglish={showEnglish} id={`term-${i}`} prefix={`${term.term}: `} />
                 </dd>
               </div>
             ))}
@@ -299,7 +310,7 @@ export default function ResultView({
       )}
 
       {data.warnings.length > 0 && (
-        <Section title="Please check with a lawyer" en="Warnings">
+        <Section title={t("secWarnings")}>
           <ul className="list warn-list">
             {data.warnings.map((w, i) => (
               <li key={i} className="list-item">
@@ -311,13 +322,15 @@ export default function ResultView({
       )}
 
       {caseRows.length > 0 && (
-        <Section title="Case details" en="As written in the document">
+        <Section title={t("secCase")}>
           <table className="case-table">
             <tbody>
               {caseRows.map(([k, v]) => (
                 <tr key={k}>
-                  <th scope="row">{k}</th>
-                  <td>{v}</td>
+                  <th scope="row">{t(k)}</th>
+                  <td lang="en" dir="ltr">
+                    {v}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -327,10 +340,8 @@ export default function ResultView({
 
       {data.extracted_text && (
         <details className="original-text" open={!data.readable || undefined}>
-          <summary>Text read from the document (OCR)</summary>
-          <p className="muted small no-print">
-            Compare this with the paper. If a word, amount or date was read wrongly, correct it here and explain again.
-          </p>
+          <summary>{t("ocrTitle")}</summary>
+          <p className="muted small no-print">{t("ocrHint")}</p>
           {editing ? (
             <>
               <textarea
@@ -338,16 +349,13 @@ export default function ResultView({
                 rows={14}
                 value={ocrText}
                 onChange={(e) => setOcrText(e.target.value)}
-                aria-label="Corrected document text"
+                aria-label={t("ocrTitle")}
+                lang="en"
+                dir="ltr"
               />
               <div className="row wrap-row no-print" style={{ marginTop: 8 }}>
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  disabled={!ocrText.trim()}
-                  onClick={() => onReexplain(ocrText)}
-                >
-                  Explain again with this text
+                <button type="button" className="btn btn-primary" disabled={!ocrText.trim()} onClick={() => onReexplain(ocrText)}>
+                  {t("explainAgain")}
                 </button>
                 <button
                   type="button"
@@ -357,35 +365,32 @@ export default function ResultView({
                     setEditing(false);
                   }}
                 >
-                  Cancel
+                  {t("cancel")}
                 </button>
               </div>
             </>
           ) : (
             <>
-              <pre>{data.extracted_text}</pre>
+              <pre lang="en" dir="ltr">
+                {data.extracted_text}
+              </pre>
               <button type="button" className="btn no-print" onClick={() => setEditing(true)}>
-                Correct the text
+                {t("correctText")}
               </button>
             </>
           )}
         </details>
       )}
 
-      <p className="disclaimer">
-        This explanation was made by AI and may contain mistakes. It is not legal advice. Check amounts, dates and
-        conditions with the original paper and a lawyer. Free legal aid: DLSA or call 15100.
-      </p>
+      <p className="disclaimer">{t("disclaimer")}</p>
     </article>
   );
 }
 
-function Section({ title, en, children }: { title: string; en: string; children: React.ReactNode }) {
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="r-section">
-      <h3>
-        {title} {en !== title && <span className="muted small">· {en}</span>}
-      </h3>
+      <h3>{title}</h3>
       {children}
     </section>
   );
@@ -419,7 +424,11 @@ function BiText({
           <ListenButton id={id} text={`${prefix}${local}${suffix}`} lang={lang} />
         </span>
       </div>
-      {showEnglish && lang.id !== "en" && b.english && <p className="english">{b.english}</p>}
+      {showEnglish && lang.id !== "en" && b.english && (
+        <p className="english" lang="en" dir="ltr">
+          {b.english}
+        </p>
+      )}
     </div>
   );
 }

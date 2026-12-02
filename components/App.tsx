@@ -1,13 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { getLanguage, LANGUAGES, type Language } from "@/lib/languages";
+import { DEFAULT_LANGUAGE_ID, getLanguage, LANGUAGES, type Language } from "@/lib/languages";
+import { EN_DICT, loadDict, type Dict, type UiKey } from "@/lib/i18n";
 import { apiJson, getAccessCode, setAccessCode, type AppConfig } from "@/lib/client/api";
-import { useSpeaker } from "@/lib/client/speech";
-import { SpeakerContext } from "./Speaker";
+import { useSpeaker, type Segment } from "@/lib/client/speech";
+import { I18nContext, makeI18n, useI18n } from "./I18n";
+import { PageVoiceButton, SpeakerContext } from "./Speaker";
 import ExplainPanel from "./ExplainPanel";
 import RightsPanel from "./RightsPanel";
-import HelpPanel from "./HelpPanel";
+import HelpPanel, { HELP_KEYS } from "./HelpPanel";
 import {
   CameraIcon,
   FileIcon,
@@ -23,13 +25,19 @@ import {
 const LANG_KEY = "ns-language";
 type Tab = "explain" | "rights" | "help";
 
+const seg = (dict: Dict, key: UiKey): Segment => ({ key: `ui.${key}`, text: dict.ui[key] });
+
 export default function App() {
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [configError, setConfigError] = useState<string | null>(null);
-  const [lang, setLang] = useState<Language>(LANGUAGES[0]);
+  const [lang, setLang] = useState<Language>(getLanguage(DEFAULT_LANGUAGE_ID)!);
+  const [dict, setDict] = useState<Dict>(EN_DICT);
   const [tab, setTab] = useState<Tab>("explain");
+  const [resultSpeech, setResultSpeech] = useState<Segment[] | null>(null);
   const ttsLanguages = useMemo(() => config?.ttsLanguages ?? [], [config]);
-  const speaker = useSpeaker(ttsLanguages);
+  const speaker = useSpeaker(ttsLanguages, dict.version);
+  const i18n = useMemo(() => makeI18n(lang, dict), [lang, dict]);
+  const { t } = i18n;
 
   const loadConfig = useCallback(async () => {
     try {
@@ -40,15 +48,25 @@ export default function App() {
     }
   }, []);
 
+  // Restore the saved language and load its text.
   useEffect(() => {
+    let saved: Language | undefined;
     try {
-      const saved = getLanguage(localStorage.getItem(LANG_KEY));
-      if (saved) setLang(saved);
+      saved = getLanguage(localStorage.getItem(LANG_KEY));
     } catch {
       /* ignore */
     }
+    const l = saved ?? getLanguage(DEFAULT_LANGUAGE_ID)!;
+    setLang(l);
+    loadDict(l.id).then(setDict);
     loadConfig();
   }, [loadConfig]);
+
+  // Whole page follows the language: text direction and the lang attribute (for fonts and screen readers).
+  useEffect(() => {
+    document.documentElement.lang = lang.bcp47;
+    document.documentElement.dir = lang.rtl ? "rtl" : "ltr";
+  }, [lang]);
 
   const chooseLang = (l: Language) => {
     speaker.stop();
@@ -58,177 +76,186 @@ export default function App() {
     } catch {
       /* ignore */
     }
+    // Greet the person by voice in their language: many users cannot read.
+    loadDict(l.id).then((d) => {
+      setDict(d);
+      speaker.speak("greeting", [seg(d, "greeting")], l, { restart: true });
+    });
   };
+
+  // What the big floating Listen button reads on each screen.
+  const pageSegments = useMemo<Segment[]>(() => {
+    if (tab === "rights") {
+      return [seg(dict, "rightsTitle"), seg(dict, "rightsIntro"), ...dict.rights.map((r) => ({ key: `rights.${r.id}`, text: `${r.title}. ${r.body}` }))];
+    }
+    if (tab === "help") return HELP_KEYS.map((k) => seg(dict, k));
+    return resultSpeech ?? [seg(dict, "pageExplainIntro")];
+  }, [tab, dict, resultSpeech]);
 
   const needsCode = config?.accessRequired && !config.accessOk;
 
   return (
-    <SpeakerContext.Provider value={speaker}>
-      <div className="hero-wrap no-print">
-        <header className="site-header">
-          <div className="wrap header-row">
-            <div className="brand">
-              <span className="brand-mark" aria-hidden>
-                <svg viewBox="0 0 64 64" width="40" height="40">
-                  <rect width="64" height="64" rx="16" fill="#fff" fillOpacity="0.14" />
-                  <path d="M32 12v40M20 52h24M14 22h36" stroke="#fff" strokeWidth="4" strokeLinecap="round" />
-                  <path d="M14 22l-7 14h14zM50 22l-7 14h14z" fill="#f6b73c" stroke="#f6b73c" strokeWidth="3" strokeLinejoin="round" />
-                </svg>
-              </span>
-              <div>
-                <div className="brand-name">
-                  Ny<span className="brand-ai">Ai</span>Saathi
+    <I18nContext.Provider value={i18n}>
+      <SpeakerContext.Provider value={speaker}>
+        <div className="hero-wrap no-print">
+          <header className="site-header">
+            <div className="wrap header-row">
+              <div className="brand">
+                <span className="brand-mark" aria-hidden>
+                  <svg viewBox="0 0 64 64" width="40" height="40">
+                    <rect width="64" height="64" rx="16" fill="#fff" fillOpacity="0.14" />
+                    <path d="M32 12v40M20 52h24M14 22h36" stroke="#fff" strokeWidth="4" strokeLinecap="round" />
+                    <path d="M14 22l-7 14h14zM50 22l-7 14h14z" fill="#e2b07c" stroke="#e2b07c" strokeWidth="3" strokeLinejoin="round" />
+                  </svg>
+                </span>
+                <div>
+                  <div className="brand-name" dir="ltr">
+                    Ny<span className="brand-ai">Ai</span>Saathi
+                  </div>
+                  <div className="brand-sub">{t("brandSub")}</div>
                 </div>
-                <div className="brand-sub">न्याय का साथी · Your justice companion</div>
               </div>
-            </div>
-            <a className="helpline" href="tel:15100" aria-label="Call free legal aid helpline 15100">
-              <PhoneIcon size={18} />
-              <span>
-                <small>Free legal aid</small>
-                <strong>15100</strong>
-              </span>
-            </a>
-          </div>
-        </header>
-
-        <section className="hero wrap" aria-labelledby="hero-h">
-          <div className="hero-copy">
-            <p className="hero-kicker">
-              <SparkleIcon size={16} /> Free · 13 Indian languages · With voice
-            </p>
-            <h1 id="hero-h">
-              Understand your court papers,
-              <span className="hero-accent"> in your own language.</span>
-            </h1>
-            <p className="hero-hindi" lang="hi">
-              बेल ऑर्डर, चार्जशीट या कोई भी कोर्ट का कागज़ — अपनी भाषा में समझें और सुनें।
-            </p>
-            <ol className="hero-steps" aria-label="How it works">
-              <li>
-                <span className="step-icon">
-                  <CameraIcon size={22} />
-                </span>
+              <a className="helpline" href="tel:15100" aria-label={t("helplineAria")}>
+                <PhoneIcon size={18} />
                 <span>
-                  Take a photo<small lang="hi">फ़ोटो लें</small>
+                  <small>{t("helplineLabel")}</small>
+                  <strong>15100</strong>
                 </span>
-              </li>
-              <li>
-                <span className="step-icon">
-                  <SparkleIcon size={22} />
-                </span>
-                <span>
-                  Get it explained<small lang="hi">समझें</small>
-                </span>
-              </li>
-              <li>
-                <span className="step-icon">
-                  <SpeakerIcon size={22} />
-                </span>
-                <span>
-                  Listen<small lang="hi">सुनें</small>
-                </span>
-              </li>
-            </ol>
-          </div>
-          <HeroArt />
-        </section>
-      </div>
-
-      <main className="wrap main">
-        <section className="card lang-section no-print" aria-labelledby="lang-h">
-          <h2 id="lang-h" className="section-label">
-            <span className="label-icon">
-              <GlobeIcon size={18} />
-            </span>
-            Choose your language · अपनी भाषा चुनें
-          </h2>
-          <div className="lang-grid" role="radiogroup" aria-labelledby="lang-h">
-            {LANGUAGES.map((l) => (
-              <button
-                key={l.id}
-                type="button"
-                role="radio"
-                aria-checked={l.id === lang.id}
-                className={`lang-btn ${l.id === lang.id ? "active" : ""}`}
-                onClick={() => chooseLang(l)}
-                lang={l.bcp47}
-              >
-                <span className="lang-native">{l.native}</span>
-                {l.id !== "en" && <span className="lang-en">{l.name}</span>}
-              </button>
-            ))}
-          </div>
-        </section>
-
-        {configError && (
-          <div className="alert alert-error no-print" role="alert">
-            Could not reach the server: {configError}{" "}
-            <button className="link-btn" onClick={loadConfig}>
-              Retry
-            </button>
-          </div>
-        )}
-        {config && !config.aiReady && (
-          <div className="alert alert-warn no-print" role="alert">
-            <strong>Setup needed:</strong> the server has no AI key. Add a free <code>GEMINI_API_KEY</code> (from
-            aistudio.google.com) to <code>.env.local</code> (local) or Vercel&apos;s Environment Variables, then restart /
-            redeploy.
-          </div>
-        )}
-
-        {needsCode ? (
-          <AccessGate onDone={loadConfig} />
-        ) : (
-          <>
-            <nav className="tabs no-print" role="tablist" aria-label="Sections">
-              <TabButton id="explain" tab={tab} setTab={setTab} label="Explain a paper" sub="कागज़ समझें" icon={<FileIcon size={20} />} />
-              <TabButton id="rights" tab={tab} setTab={setTab} label="Know your rights" sub="अपने अधिकार" icon={<ShieldIcon size={20} />} />
-              <TabButton id="help" tab={tab} setTab={setTab} label="How to use" sub="कैसे इस्तेमाल करें" icon={<HelpIcon size={20} />} />
-            </nav>
-
-            {speaker.error && (
-              <div className="alert alert-warn no-print" role="status">
-                {speaker.error}{" "}
-                <button className="link-btn" onClick={speaker.clearError}>
-                  Dismiss
-                </button>
-              </div>
-            )}
-
-            <div hidden={tab !== "explain"}>
-              <ExplainPanel lang={lang} serverVoice={Boolean(config?.serverStt)} />
+              </a>
             </div>
-            {tab === "rights" && <RightsPanel lang={lang} />}
-            {tab === "help" && <HelpPanel />}
-          </>
-        )}
-      </main>
+          </header>
 
-      <footer className="site-footer no-print">
-        <div className="wrap">
-          <div className="footer-cta">
-            <ScaleIcon size={28} />
-            <div>
-              <strong>Every person in custody has the right to a free lawyer.</strong>
-              <span lang="hi">हिरासत में हर व्यक्ति को मुफ़्त वकील का अधिकार है।</span>
+          <section className="hero wrap" aria-labelledby="hero-h">
+            <div className="hero-copy">
+              <p className="hero-kicker">
+                <SparkleIcon size={16} /> {t("heroKicker")}
+              </p>
+              <h1 id="hero-h">
+                {t("heroTitle1")}
+                <span className="hero-accent"> {t("heroTitle2")}</span>
+              </h1>
+              <p className="hero-hindi">{t("heroSub")}</p>
+              <ol className="hero-steps" aria-label={t("howItWorks")}>
+                <li>
+                  <span className="step-icon">
+                    <CameraIcon size={22} />
+                  </span>
+                  <span>{t("stepPhoto")}</span>
+                </li>
+                <li>
+                  <span className="step-icon">
+                    <SparkleIcon size={22} />
+                  </span>
+                  <span>{t("stepExplain")}</span>
+                </li>
+                <li>
+                  <span className="step-icon">
+                    <SpeakerIcon size={22} />
+                  </span>
+                  <span>{t("stepListen")}</span>
+                </li>
+              </ol>
             </div>
-            <a className="btn btn-accent" href="tel:15100">
-              <PhoneIcon size={18} /> Call 15100
-            </a>
-          </div>
-          <p>
-            <strong>This is not legal advice.</strong> AI can make mistakes. Always confirm important details with a
-            lawyer or your District Legal Services Authority (DLSA).
-          </p>
-          <p className="muted">
-            Documents are processed to produce the explanation and are not stored by this app.
-            {config?.provider === "gemini" &&
-              " This service uses Google Gemini's free tier, so Google may use what is sent to improve its products. Where possible, cover names and addresses before taking the photo."}
-          </p>
+            <HeroArt word={t("secBail")} />
+          </section>
         </div>
-      </footer>
-    </SpeakerContext.Provider>
+
+        <main className="wrap main">
+          <section className="card lang-section no-print" aria-labelledby="lang-h">
+            <h2 id="lang-h" className="section-label">
+              <span className="label-icon">
+                <GlobeIcon size={18} />
+              </span>
+              {t("chooseLanguage")}
+            </h2>
+            <div className="lang-grid" role="radiogroup" aria-labelledby="lang-h">
+              {LANGUAGES.map((l) => (
+                <button
+                  key={l.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={l.id === lang.id}
+                  className={`lang-btn ${l.id === lang.id ? "active" : ""}`}
+                  onClick={() => chooseLang(l)}
+                  lang={l.bcp47}
+                  dir={l.rtl ? "rtl" : "ltr"}
+                >
+                  <span className="lang-native">{l.native}</span>
+                  {l.id !== "en" && (
+                    <span className="lang-en" lang="en" dir="ltr">
+                      {l.name}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+          </section>
+
+          {configError && (
+            <div className="alert alert-error no-print" role="alert">
+              {t("serverError")}{" "}
+              <button className="link-btn" onClick={loadConfig}>
+                {t("retry")}
+              </button>
+            </div>
+          )}
+          {config && !config.aiReady && (
+            <div className="alert alert-warn no-print" role="alert" lang="en" dir="ltr">
+              <strong>Setup needed:</strong> the server has no AI key. Add a free <code>GEMINI_API_KEY</code> (from
+              aistudio.google.com) to <code>.env.local</code> (local) or Vercel&apos;s Environment Variables, then restart /
+              redeploy.
+            </div>
+          )}
+
+          {needsCode ? (
+            <AccessGate onDone={loadConfig} />
+          ) : (
+            <>
+              <nav className="tabs no-print" role="tablist" aria-label={t("howItWorks")}>
+                <TabButton id="explain" tab={tab} setTab={setTab} label={t("tabExplain")} icon={<FileIcon size={20} />} />
+                <TabButton id="rights" tab={tab} setTab={setTab} label={t("tabRights")} icon={<ShieldIcon size={20} />} />
+                <TabButton id="help" tab={tab} setTab={setTab} label={t("tabHelp")} icon={<HelpIcon size={20} />} />
+              </nav>
+
+              {speaker.error && (
+                <div className="alert alert-warn no-print" role="status">
+                  {i18n.tr(speaker.error)}{" "}
+                  <button className="link-btn" onClick={speaker.clearError}>
+                    {t("dismiss")}
+                  </button>
+                </div>
+              )}
+
+              <div hidden={tab !== "explain"}>
+                <ExplainPanel serverVoice={Boolean(config?.serverStt)} onResultSpeech={setResultSpeech} />
+              </div>
+              {tab === "rights" && <RightsPanel />}
+              {tab === "help" && <HelpPanel />}
+            </>
+          )}
+        </main>
+
+        <footer className="site-footer no-print">
+          <div className="wrap">
+            <div className="footer-cta">
+              <ScaleIcon size={28} />
+              <div>
+                <strong>{t("footerRight")}</strong>
+              </div>
+              <a className="btn btn-accent" href="tel:15100">
+                <PhoneIcon size={18} /> {t("callHelpline")}
+              </a>
+            </div>
+            <p>{t("notAdvice")}</p>
+            <p className="muted">
+              {t("privacyNote")} {config?.provider === "gemini" && t("geminiNote")}
+            </p>
+          </div>
+        </footer>
+
+        {!needsCode && <PageVoiceButton segments={pageSegments} lang={lang} />}
+      </SpeakerContext.Provider>
+    </I18nContext.Provider>
   );
 }
 
@@ -237,14 +264,12 @@ function TabButton({
   tab,
   setTab,
   label,
-  sub,
   icon,
 }: {
   id: Tab;
   tab: Tab;
   setTab: (t: Tab) => void;
   label: string;
-  sub: string;
   icon: React.ReactNode;
 }) {
   return (
@@ -252,16 +277,14 @@ function TabButton({
       <span className="tab-icon">{icon}</span>
       <span className="tab-text">
         <span>{label}</span>
-        <span className="tab-sub" lang="hi">
-          {sub}
-        </span>
       </span>
     </button>
   );
 }
 
 /** Illustration: a court paper turning into speech. Purely decorative. */
-function HeroArt() {
+function HeroArt({ word }: { word: string }) {
+  const short = word.length > 10 ? word.slice(0, 10) : word;
   return (
     <div className="hero-art" aria-hidden>
       <svg viewBox="0 0 320 280" width="100%" height="100%">
@@ -277,7 +300,6 @@ function HeroArt() {
         </defs>
         <circle cx="170" cy="140" r="120" fill="#ffffff" fillOpacity="0.07" />
         <circle cx="170" cy="140" r="82" fill="#ffffff" fillOpacity="0.07" />
-        {/* paper */}
         <g transform="rotate(-6 120 140)">
           <rect x="52" y="48" width="140" height="180" rx="12" fill="url(#paper)" />
           <rect x="70" y="70" width="70" height="9" rx="4.5" fill="#0d4f45" />
@@ -290,17 +312,15 @@ function HeroArt() {
           <circle cx="160" cy="203" r="13" fill="none" stroke="#d9534f" strokeWidth="3" />
           <path d="M154 203h12M160 197v12" stroke="#d9534f" strokeWidth="2.5" strokeLinecap="round" />
         </g>
-        {/* speech bubble with local script */}
         <g>
           <path d="M178 120h112a16 16 0 0 1 16 16v54a16 16 0 0 1-16 16h-62l-22 20v-20h-28a16 16 0 0 1-16-16v-54a16 16 0 0 1 16-16z" fill="url(#bubble)" />
-          <text x="234" y="160" textAnchor="middle" fontFamily="var(--font)" fontWeight="800" fontSize="30" fill="#3b1f00">
-            जमानत
+          <text x="234" y="162" textAnchor="middle" fontFamily="var(--font)" fontWeight="800" fontSize="26" fill="#3b1f00">
+            {short}
           </text>
           <text x="234" y="188" textAnchor="middle" fontFamily="var(--font)" fontWeight="600" fontSize="15" fill="#5a3200">
             = bail
           </text>
         </g>
-        {/* sound waves */}
         <g stroke="#ffffff" strokeWidth="5" strokeLinecap="round" fill="none" className="hero-waves">
           <path d="M262 70a24 24 0 0 1 0 34" />
           <path d="M276 58a42 42 0 0 1 0 58" />
@@ -314,6 +334,7 @@ function HeroArt() {
 }
 
 function AccessGate({ onDone }: { onDone: () => Promise<void> }) {
+  const { t } = useI18n();
   const [code, setCode] = useState(getAccessCode());
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -327,22 +348,22 @@ function AccessGate({ onDone }: { onDone: () => Promise<void> }) {
         const res = await apiJson<AppConfig>("/api/config").catch(() => null);
         setBusy(false);
         if (res?.accessOk) await onDone();
-        else setErr("That code is not correct.");
+        else setErr(t("accessWrong"));
       }}
     >
-      <h2>Enter access code</h2>
-      <p className="muted">This service is provided through legal aid volunteers. Ask your paralegal or DLSA office for the code.</p>
+      <h2>{t("accessTitle")}</h2>
+      <p className="muted">{t("accessText")}</p>
       <input
         className="input"
         type="password"
         autoComplete="off"
         value={code}
         onChange={(e) => setCode(e.target.value)}
-        aria-label="Access code"
+        aria-label={t("accessTitle")}
       />
       {err && <p className="error-text">{err}</p>}
       <button className="btn btn-primary" disabled={busy || !code.trim()}>
-        Continue
+        {t("continue")}
       </button>
     </form>
   );

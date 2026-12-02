@@ -39,7 +39,7 @@ export async function POST(req: Request) {
 
     const answer = await generateStructured({
       schema: AnswerSchema,
-      system: askSystemPrompt(lang.name, context),
+      system: askSystemPrompt(lang.aiName, context),
       input: { history, parts: [{ kind: "text", text: question }] },
       effort: "low",
       maxTokens: 8000,

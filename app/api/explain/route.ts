@@ -27,7 +27,7 @@ export async function POST(req: Request) {
     const body = await readJson<Body>(req);
     const lang = getLanguage(body.language);
     if (!lang) throw new UserFacingError("Please choose a language.");
-    languageName = lang.name;
+    languageName = lang.aiName;
 
     const files = Array.isArray(body.files) ? body.files : [];
     const text = typeof body.text === "string" ? body.text.trim() : "";

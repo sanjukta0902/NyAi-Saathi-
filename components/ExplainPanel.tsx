@@ -1,10 +1,12 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Language } from "@/lib/languages";
 import type { Explanation } from "@/lib/schemas";
 import { authHeaders } from "@/lib/client/api";
 import { MAX_TOTAL_BASE64, prepareFile, type PreparedFile } from "@/lib/client/files";
+import type { Segment } from "@/lib/client/speech";
+import { useI18n } from "./I18n";
 import { CameraIcon, FileIcon, Spinner, UploadIcon, XIcon } from "./icons";
 import ResultView from "./ResultView";
 import AskPanel from "./AskPanel";
@@ -17,7 +19,15 @@ type Status =
 // Rough size of a typical explanation, used only to move the progress bar.
 const EXPECTED_CHARS = 15000;
 
-export default function ExplainPanel({ lang, serverVoice }: { lang: Language; serverVoice: boolean }) {
+export default function ExplainPanel({
+  serverVoice,
+  onResultSpeech,
+}: {
+  serverVoice: boolean;
+  /** Tells the page what its floating Listen button should read once there is an explanation. */
+  onResultSpeech: (segments: Segment[] | null) => void;
+}) {
+  const { t, tr, lang } = useI18n();
   const [files, setFiles] = useState<PreparedFile[]>([]);
   const [text, setText] = useState("");
   const [showPaste, setShowPaste] = useState(false);
@@ -33,6 +43,10 @@ export default function ExplainPanel({ lang, serverVoice }: { lang: Language; se
   const totalBytes = files.reduce((n, f) => n + f.bytes, 0);
   const working = status.kind === "working";
 
+  useEffect(() => {
+    onResultSpeech(result?.data.spoken_script ? [{ text: result.data.spoken_script }] : null);
+  }, [result, onResultSpeech]);
+
   async function addFiles(list: FileList | null) {
     if (!list?.length) return;
     setFileError(null);
@@ -43,17 +57,17 @@ export default function ExplainPanel({ lang, serverVoice }: { lang: Language; se
       try {
         const p = await prepareFile(file);
         if (total + p.bytes > MAX_TOTAL_BASE64) {
-          setFileError("That is too much to send at once. Explain these pages first, then add the rest.");
+          setFileError(t("tooMuch"));
           break;
         }
         if (files.length + added.length >= 10) {
-          setFileError("At most 10 pages at a time.");
+          setFileError(t("maxPages"));
           break;
         }
         total += p.bytes;
         added.push(p);
-      } catch (e) {
-        setFileError((e as Error).message);
+      } catch {
+        setFileError(t("fileError", { name: file.name }));
       }
     }
     setFiles((f) => [...f, ...added]);
@@ -88,9 +102,7 @@ export default function ExplainPanel({ lang, serverVoice }: { lang: Language; se
       });
       if (!res.ok || !res.body) {
         const j = (await res.json().catch(() => null)) as { error?: string } | null;
-        throw new Error(
-          j?.error ?? (res.status === 413 ? "The upload is too large. Try fewer pages." : `Server error (${res.status}).`),
-        );
+        throw new Error(j?.error ?? (res.status === 413 ? t("uploadTooLarge") : t("serverErrorCode", { code: res.status })));
       }
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
@@ -121,17 +133,14 @@ export default function ExplainPanel({ lang, serverVoice }: { lang: Language; se
           } else if (msg.type === "error") throw new Error(msg.error);
         }
       }
-      throw new Error("The connection closed before the explanation was ready. Please try again.");
+      throw new Error(t("connectionClosed"));
     } catch (e) {
       if ((e as Error).name === "AbortError") {
         setStatus({ kind: "idle" });
         return;
       }
       const m = (e as Error).message;
-      setStatus({
-        kind: "error",
-        message: m === "Failed to fetch" ? "No internet connection. Please check the network and try again." : m,
-      });
+      setStatus({ kind: "error", message: m === "Failed to fetch" ? t("noInternet") : m });
     }
   }
 
@@ -159,14 +168,9 @@ export default function ExplainPanel({ lang, serverVoice }: { lang: Language; se
       <section className="card no-print" aria-labelledby="upload-h">
         <h2 id="upload-h" className="step-h">
           <span className="step-num">1</span>
-          <span>
-            Add the paper <small lang="hi">कागज़ जोड़ें</small>
-          </span>
+          <span>{t("addPaper")}</span>
         </h2>
-        <p className="muted">
-          Take a clear photo of each page in good light, or upload a PDF. Bail order, bail bond, charge sheet, summons —
-          any court or police paper in English.
-        </p>
+        <p className="muted">{t("addPaperHint")}</p>
 
         <div
           className={`dropzone ${dragging ? "is-dragging" : ""}`}
@@ -182,73 +186,67 @@ export default function ExplainPanel({ lang, serverVoice }: { lang: Language; se
           }}
         >
           <div className="drop-hint" aria-hidden>
-            <UploadIcon size={22} /> Drop photos or a PDF here
+            <UploadIcon size={22} /> {t("dropHere")}
           </div>
-        <div className="upload-actions">
-          <button type="button" className="btn btn-big" onClick={() => cameraRef.current?.click()} disabled={working}>
-            <CameraIcon size={26} />
-            <span>
-              Take photo
-              <small lang="hi">फ़ोटो लें</small>
-            </span>
-          </button>
-          <button type="button" className="btn btn-big" onClick={() => fileRef.current?.click()} disabled={working}>
-            <FileIcon size={26} />
-            <span>
-              Upload photo / PDF
-              <small lang="hi">फ़ाइल चुनें</small>
-            </span>
-          </button>
-          <input
-            ref={cameraRef}
-            type="file"
-            accept="image/*"
-            capture="environment"
-            hidden
-            onChange={(e) => {
-              addFiles(e.target.files);
-              e.target.value = "";
-            }}
-          />
-          <input
-            ref={fileRef}
-            type="file"
-            accept="image/*,application/pdf"
-            multiple
-            hidden
-            onChange={(e) => {
-              addFiles(e.target.files);
-              e.target.value = "";
-            }}
-          />
-        </div>
+          <div className="upload-actions">
+            <button type="button" className="btn btn-big" onClick={() => cameraRef.current?.click()} disabled={working}>
+              <CameraIcon size={26} />
+              <span>{t("takePhoto")}</span>
+            </button>
+            <button type="button" className="btn btn-big" onClick={() => fileRef.current?.click()} disabled={working}>
+              <FileIcon size={26} />
+              <span>{t("uploadFile")}</span>
+            </button>
+            <input
+              ref={cameraRef}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              hidden
+              onChange={(e) => {
+                addFiles(e.target.files);
+                e.target.value = "";
+              }}
+            />
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/*,application/pdf"
+              multiple
+              hidden
+              onChange={(e) => {
+                addFiles(e.target.files);
+                e.target.value = "";
+              }}
+            />
+          </div>
         </div>
 
         {preparing && (
           <p className="muted row">
-            <Spinner size={16} /> Preparing pages…
+            <Spinner size={16} /> {t("preparingPages")}
           </p>
         )}
         {fileError && <p className="error-text">{fileError}</p>}
 
         {files.length > 0 && (
-          <ol className="thumbs" aria-label="Pages added">
+          <ol className="thumbs" aria-label={t("pagesAdded")}>
             {files.map((f, i) => (
               <li key={f.id} className="thumb">
                 {f.previewUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={f.previewUrl} alt={`Page ${i + 1}`} />
+                  <img src={f.previewUrl} alt={t("page", { n: i + 1 })} />
                 ) : (
                   <div className="thumb-pdf">
                     <FileIcon size={28} />
                     <span>PDF</span>
                   </div>
                 )}
-                <span className="thumb-n">Page {i + 1}</span>
+                <span className="thumb-n">{t("page", { n: i + 1 })}</span>
                 <button
                   type="button"
                   className="thumb-x"
-                  aria-label={`Remove page ${i + 1}`}
+                  aria-label={t("removePage", { n: i + 1 })}
                   onClick={() => setFiles((all) => all.filter((x) => x.id !== f.id))}
                   disabled={working}
                 >
@@ -260,16 +258,18 @@ export default function ExplainPanel({ lang, serverVoice }: { lang: Language; se
         )}
 
         <button type="button" className="link-btn" onClick={() => setShowPaste((s) => !s)} aria-expanded={showPaste}>
-          {showPaste ? "Hide text box" : "Or paste the text instead"}
+          {showPaste ? t("hideTextBox") : t("pasteInstead")}
         </button>
         {showPaste && (
           <textarea
             className="input textarea"
             rows={7}
-            placeholder="Paste the English text of the court order here…"
+            placeholder={t("pastePlaceholder")}
             value={text}
             onChange={(e) => setText(e.target.value)}
             disabled={working}
+            lang="en"
+            dir="ltr"
           />
         )}
       </section>
@@ -277,29 +277,22 @@ export default function ExplainPanel({ lang, serverVoice }: { lang: Language; se
       <section className="card no-print" aria-labelledby="go-h">
         <h2 id="go-h" className="step-h">
           <span className="step-num">2</span>
-          <span>
-            Explain in {lang.name} <small lang="hi">समझाएं</small>
-          </span>
+          <span>{t("explainStep")}</span>
         </h2>
-        {result && result.lang.id !== lang.id && !working && (
-          <p className="note">The explanation below is in {result.lang.name}. Press the button to explain it again in {lang.name}.</p>
-        )}
+        {result && result.lang.id !== lang.id && !working && <p className="note">{t("otherLangNote")}</p>}
         <div className="row wrap-row">
           <button type="button" className="btn btn-primary btn-big" disabled={!canExplain} onClick={() => explain()}>
             {working ? <Spinner size={22} /> : null}
-            <span>
-              {working ? "Working…" : `Explain in ${lang.native}`}
-              {!working && <small>Explain · समझाएं</small>}
-            </span>
+            <span>{working ? t("working") : t("explainButton")}</span>
           </button>
           {working && (
             <button type="button" className="btn" onClick={() => abortRef.current?.abort()}>
-              Cancel
+              {t("cancel")}
             </button>
           )}
           {(files.length > 0 || text || result) && !working && (
             <button type="button" className="btn btn-ghost" onClick={reset}>
-              Start over
+              {t("startOver")}
             </button>
           )}
         </div>
@@ -311,16 +304,16 @@ export default function ExplainPanel({ lang, serverVoice }: { lang: Language; se
             </div>
             <p className="muted">
               {status.stage === "uploading"
-                ? "Sending pages…"
+                ? t("sendingPages")
                 : status.stage === "reading"
-                  ? "Reading the document carefully… this can take a minute."
-                  : `Writing the explanation in ${lang.name}…`}
+                  ? t("readingDoc")
+                  : t("writingExplanation")}
             </p>
           </div>
         )}
         {status.kind === "error" && (
           <div className="alert alert-error" role="alert">
-            {status.message}
+            {tr(status.message)}
           </div>
         )}
       </section>
@@ -331,17 +324,16 @@ export default function ExplainPanel({ lang, serverVoice }: { lang: Language; se
             key={`${result.lang.id}-${result.data.extracted_text.length}-${result.data.summary.english.length}`}
             data={result.data}
             lang={result.lang}
-            onReexplain={(t) => explain(t)}
+            onReexplain={(txt) => explain(txt)}
           />
           <AskPanel
             key={`${result.lang.id}-${result.data.extracted_text.length}`}
-            lang={lang}
             serverVoice={serverVoice}
             context={buildContext(result.data)}
           />
         </>
       )}
-      {!result && <AskPanel lang={lang} serverVoice={serverVoice} context="" />}
+      {!result && <AskPanel serverVoice={serverVoice} context="" />}
     </div>
   );
 }

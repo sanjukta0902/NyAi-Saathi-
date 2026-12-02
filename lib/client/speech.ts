@@ -21,13 +21,20 @@ function browserVoiceFor(lang: Language): SpeechSynthesisVoice | null {
   );
 }
 
+/** `error` is a dictionary key such as "noVoice". */
 export type SpeakerState = { playingId: string | null; loadingId: string | null; error: string | null };
 
 /**
- * One shared player for the page: only one thing reads aloud at a time.
- * Uses natural server voices (Sarvam) when configured, otherwise the device's voices.
+ * A piece to read aloud. With `key` (a fixed dictionary text) the audio comes from the
+ * cacheable /api/speak route; without it, `text` is sent to /api/tts.
  */
-export function useSpeaker(ttsLanguages: string[]) {
+export type Segment = { text: string; key?: string };
+
+/**
+ * One shared player for the page: only one thing reads aloud at a time.
+ * Uses the server's natural voices, falling back to the device's own voices.
+ */
+export function useSpeaker(ttsLanguages: string[], dictVersion: string) {
   const [state, setState] = useState<SpeakerState>({ playingId: null, loadingId: null, error: null });
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const tokenRef = useRef(0);
@@ -56,11 +63,7 @@ export function useSpeaker(ttsLanguages: string[]) {
   const playBrowser = useCallback((text: string, lang: Language, id: string, token: number) => {
     const voice = browserVoiceFor(lang);
     if (!voice) {
-      setState({
-        playingId: null,
-        loadingId: null,
-        error: `This device has no ${lang.name} voice installed, so it cannot read this aloud. Try another phone or computer, or ask the person helping you to read it.`,
-      });
+      setState({ playingId: null, loadingId: null, error: "noVoice" });
       return;
     }
     const synth = window.speechSynthesis;
@@ -82,30 +85,41 @@ export function useSpeaker(ttsLanguages: string[]) {
   }, []);
 
   const speak = useCallback(
-    async (id: string, text: string, lang: Language) => {
-      if (state.playingId === id || state.loadingId === id) {
+    async (id: string, input: string | Segment[], lang: Language, opts: { restart?: boolean } = {}) => {
+      if (!opts.restart && (state.playingId === id || state.loadingId === id)) {
         stop();
         return;
       }
       stop();
       const token = ++tokenRef.current;
-      if (!text.trim()) return;
+      // ~600 characters is about 45 seconds of speech: about 3 MB per response, under Vercel's 4.5 MB cap.
+      const pieces: Segment[] =
+        typeof input === "string"
+          ? chunkText(input, 600).map((text) => ({ text }))
+          : input.flatMap((s) => (s.key ? [s] : chunkText(s.text, 600).map((text) => ({ text }))));
+      const allText = pieces.map((p) => p.text).join(" ");
+      if (!allText.trim()) return;
 
       if (ttsLanguages.includes(lang.id)) {
         setState({ playingId: null, loadingId: id, error: null });
-        // ~600 characters is about 45 seconds of speech: about 3 MB per response, under Vercel's 4.5 MB cap.
-        const pieces = chunkText(text, 600);
-        const getAudio = (piece: string): Promise<string> => {
-          const key = `${lang.id}::${piece}`;
-          let p = cacheRef.current.get(key);
+        const getAudio = (piece: Segment): Promise<string> => {
+          const cacheKey = `${lang.id}::${piece.key ?? piece.text}`;
+          let p = cacheRef.current.get(cacheKey);
           if (!p) {
-            p = apiJson<{ audio: string }>("/api/tts", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ text: piece, language: lang.id }),
-            }).then((r) => r.audio);
-            p.catch(() => cacheRef.current.delete(key));
-            cacheRef.current.set(key, p);
+            p = piece.key
+              ? fetch(
+                  `/api/speak?lang=${encodeURIComponent(lang.id)}&key=${encodeURIComponent(piece.key)}&v=${encodeURIComponent(dictVersion)}`,
+                ).then(async (r) => {
+                  if (!r.ok) throw new ApiError("voice failed", r.status);
+                  return URL.createObjectURL(await r.blob());
+                })
+              : apiJson<{ audio: string }>("/api/tts", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ text: piece.text, language: lang.id }),
+                }).then((r) => `data:audio/wav;base64,${r.audio}`);
+            p.catch(() => cacheRef.current.delete(cacheKey));
+            cacheRef.current.set(cacheKey, p);
           }
           return p;
         };
@@ -114,11 +128,11 @@ export function useSpeaker(ttsLanguages: string[]) {
           for (; i < pieces.length; i++) {
             const current = getAudio(pieces[i]);
             if (i + 1 < pieces.length) getAudio(pieces[i + 1]).catch(() => {}); // prefetch the next piece
-            const b64 = await current;
+            const src = await current;
             if (tokenRef.current !== token) return;
             if (i === 0) setState({ playingId: id, loadingId: null, error: null });
             await new Promise<void>((resolve) => {
-              const a = new Audio(`data:audio/wav;base64,${b64}`);
+              const a = new Audio(src);
               audioRef.current = a;
               a.onended = () => resolve();
               a.onerror = () => resolve();
@@ -136,13 +150,21 @@ export function useSpeaker(ttsLanguages: string[]) {
             return;
           }
           // Server voice failed (e.g. free limit reached): read the rest with the device's voice.
-          playBrowser(pieces.slice(i).join(" "), lang, id, token);
+          playBrowser(
+            pieces
+              .slice(i)
+              .map((p) => p.text)
+              .join(" "),
+            lang,
+            id,
+            token,
+          );
           return;
         }
       }
-      playBrowser(text, lang, id, token);
+      playBrowser(allText, lang, id, token);
     },
-    [ttsLanguages, state.playingId, state.loadingId, stop, playBrowser],
+    [ttsLanguages, dictVersion, state.playingId, state.loadingId, stop, playBrowser],
   );
 
   const clearError = useCallback(() => setState((s) => ({ ...s, error: null })), []);
@@ -251,7 +273,7 @@ export function useRecorder(serverVoice: boolean) {
                 form.append("language", lang.id);
                 const res = await fetch("/api/stt", { method: "POST", body: form, headers: authHeaders() });
                 const j = (await res.json().catch(() => ({}))) as { transcript?: string; error?: string };
-                if (!res.ok) throw new Error(j.error ?? "Could not understand the recording.");
+                if (!res.ok) throw new Error(j.error ?? "cantHear");
                 if (j.transcript) onText(j.transcript);
               } catch (err) {
                 setError((err as Error).message);
@@ -263,13 +285,13 @@ export function useRecorder(serverVoice: boolean) {
             rec.start();
             setStatus("recording");
           })
-          .catch(() => setError("Microphone permission was denied. Allow the microphone in the browser settings."));
+          .catch(() => setError("micDenied"));
         return;
       }
 
       const Ctor = getRecognitionCtor();
       if (!Ctor) {
-        setError("Voice input is not supported in this browser. Please type the question.");
+        setError("voiceUnsupported");
         return;
       }
       const r = new Ctor();
@@ -282,11 +304,7 @@ export function useRecorder(serverVoice: boolean) {
       };
       r.onerror = (e) =>
         setError(
-          e.error === "not-allowed"
-            ? "Microphone permission was denied."
-            : e.error === "language-not-supported"
-              ? `This browser cannot recognise ${lang.name} speech. Please type the question.`
-              : "Could not hear clearly. Please try again.",
+          e.error === "not-allowed" ? "micDenied" : e.error === "language-not-supported" ? "langUnsupported" : "cantHear",
         );
       r.onend = () => setStatus("idle");
       stopRef.current = () => r.stop();

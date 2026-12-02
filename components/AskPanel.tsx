@@ -1,22 +1,21 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import type { UiKey } from "@/lib/i18n";
 import type { Language } from "@/lib/languages";
 import type { Answer } from "@/lib/schemas";
 import { apiJson } from "@/lib/client/api";
 import { canRecord, useRecorder } from "@/lib/client/speech";
+import { useI18n } from "./I18n";
 import { ListenButton, useSpeakerContext } from "./Speaker";
 import { MicIcon, SendIcon, Spinner, StopIcon } from "./icons";
 
 type Turn = { id: string; role: "user" | "assistant"; text: string; english?: string; lang: Language };
 
-const EXAMPLES = [
-  "What is a surety? · ज़मानती कौन होता है?",
-  "When is my next court date? · अगली तारीख कब है?",
-  "Can I get bail if I cannot pay? · पैसे नहीं हैं तो ज़मानत कैसे मिलेगी?",
-];
+const EXAMPLES: UiKey[] = ["example1", "example2", "example3"];
 
-export default function AskPanel({ lang, serverVoice, context }: { lang: Language; serverVoice: boolean; context: string }) {
+export default function AskPanel({ serverVoice, context }: { serverVoice: boolean; context: string }) {
+  const { t, tr, lang } = useI18n();
   const [turns, setTurns] = useState<Turn[]>([]);
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
@@ -25,6 +24,7 @@ export default function AskPanel({ lang, serverVoice, context }: { lang: Languag
   const rec = useRecorder(serverVoice);
   const speaker = useSpeakerContext();
   const endRef = useRef<HTMLDivElement>(null);
+  const dir = lang.rtl ? "rtl" : "ltr";
 
   useEffect(() => setMicOk(canRecord(serverVoice)), [serverVoice]);
   useEffect(() => endRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }), [turns.length]);
@@ -35,8 +35,8 @@ export default function AskPanel({ lang, serverVoice, context }: { lang: Languag
     setErr(null);
     setQ("");
     const userTurn: Turn = { id: `u${Date.now()}`, role: "user", text, lang };
-    const history = turns.map((t) => ({ role: t.role, text: t.text }));
-    setTurns((t) => [...t, userTurn]);
+    const history = turns.map((x) => ({ role: x.role, text: x.text }));
+    setTurns((x) => [...x, userTurn]);
     setBusy(true);
     try {
       const a = await apiJson<Answer>("/api/ask", {
@@ -45,12 +45,12 @@ export default function AskPanel({ lang, serverVoice, context }: { lang: Languag
         body: JSON.stringify({ language: lang.id, question: text, context, history }),
       });
       const id = `a${Date.now()}`;
-      setTurns((t) => [...t, { id, role: "assistant", text: a.answer, english: a.answer_english, lang }]);
+      setTurns((x) => [...x, { id, role: "assistant", text: a.answer, english: a.answer_english, lang }]);
       // Read the answer aloud automatically - many users cannot read.
       speaker.speak(id, a.answer, lang);
     } catch (e) {
       setErr((e as Error).message);
-      setTurns((t) => t.filter((x) => x.id !== userTurn.id));
+      setTurns((x) => x.filter((y) => y.id !== userTurn.id));
       setQ(text);
     } finally {
       setBusy(false);
@@ -61,38 +61,37 @@ export default function AskPanel({ lang, serverVoice, context }: { lang: Languag
     <section className="card no-print" aria-labelledby="ask-h">
       <h2 id="ask-h" className="step-h">
         <span className="step-num step-num-alt">{context ? "3" : "?"}</span>
-        <span>
-          {context ? "Ask a question about this paper" : "Ask a question"} <small lang="hi">सवाल पूछें</small>
-        </span>
+        <span>{context ? t("askAboutPaper") : t("askQuestion")}</span>
       </h2>
       <p className="muted">
-        Type or speak in {lang.name}. The answer will be read aloud.
-        {!context && " You can also ask general questions about bail and your rights."}
+        {t("askHint")} {!context && t("askHintGeneral")}
       </p>
 
       {turns.length > 0 && (
         <div className="chat" aria-live="polite">
-          {turns.map((t) => (
-            <div key={t.id} className={`bubble bubble-${t.role}`}>
-              <p lang={t.lang.bcp47} dir={t.lang.rtl ? "rtl" : "ltr"}>
-                {t.text}
+          {turns.map((x) => (
+            <div key={x.id} className={`bubble bubble-${x.role}`}>
+              <p lang={x.lang.bcp47} dir={x.lang.rtl ? "rtl" : "ltr"}>
+                {x.text}
               </p>
-              {t.role === "assistant" && (
+              {x.role === "assistant" && (
                 <>
-                  {t.english && t.lang.id !== "en" && (
+                  {x.english && x.lang.id !== "en" && (
                     <details className="small">
-                      <summary>English</summary>
-                      <p className="english">{t.english}</p>
+                      <summary>{t("englishLabel")}</summary>
+                      <p className="english" lang="en" dir="ltr">
+                        {x.english}
+                      </p>
                     </details>
                   )}
-                  <ListenButton id={t.id} text={t.text} lang={t.lang} />
+                  <ListenButton id={x.id} text={x.text} lang={x.lang} />
                 </>
               )}
             </div>
           ))}
           {busy && (
             <div className="bubble bubble-assistant row">
-              <Spinner size={16} /> <span className="muted">Thinking…</span>
+              <Spinner size={16} /> <span className="muted">{t("thinking")}</span>
             </div>
           )}
           <div ref={endRef} />
@@ -101,9 +100,9 @@ export default function AskPanel({ lang, serverVoice, context }: { lang: Languag
 
       {turns.length === 0 && (
         <div className="examples">
-          {EXAMPLES.map((ex) => (
-            <button key={ex} type="button" className="chip" onClick={() => ask(ex.split(" · ")[lang.id === "hi" ? 1 : 0])} disabled={busy}>
-              {ex}
+          {EXAMPLES.map((k) => (
+            <button key={k} type="button" className="chip" onClick={() => ask(t(k))} disabled={busy}>
+              {t(k)}
             </button>
           ))}
         </div>
@@ -120,15 +119,15 @@ export default function AskPanel({ lang, serverVoice, context }: { lang: Languag
           <button
             type="button"
             className={`btn mic ${rec.status === "recording" ? "is-recording" : ""}`}
-            aria-label={rec.status === "recording" ? "Stop recording" : "Speak your question"}
+            aria-label={rec.status === "recording" ? t("stopRecording") : t("speakQuestion")}
             disabled={busy || rec.status === "transcribing"}
             onClick={() =>
               rec.status === "recording"
                 ? rec.stop()
                 : (speaker.stop(),
-                  rec.start(lang, (t) => {
-                    if (serverVoice) ask(t);
-                    else setQ((prev) => (prev ? prev + " " : "") + t);
+                  rec.start(lang, (txt) => {
+                    if (serverVoice) ask(txt);
+                    else setQ((prev) => (prev ? prev + " " : "") + txt);
                   }))
             }
           >
@@ -139,18 +138,18 @@ export default function AskPanel({ lang, serverVoice, context }: { lang: Languag
           className="input"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder={rec.status === "recording" ? "Listening… press ■ when done" : `Your question in ${lang.name}…`}
+          placeholder={rec.status === "recording" ? t("listening") : t("questionPlaceholder")}
           lang={lang.bcp47}
-          dir={lang.rtl ? "rtl" : "ltr"}
+          dir={dir}
           maxLength={2000}
           disabled={busy}
-          aria-label="Your question"
+          aria-label={t("questionPlaceholder")}
         />
-        <button className="btn btn-primary" disabled={busy || !q.trim()} aria-label="Ask">
+        <button className="btn btn-primary" disabled={busy || !q.trim()} aria-label={t("askButton")}>
           {busy ? <Spinner size={20} /> : <SendIcon size={20} />}
         </button>
       </form>
-      {(err || rec.error) && <p className="error-text">{err ?? rec.error}</p>}
+      {(err || rec.error) && <p className="error-text">{tr(err ?? rec.error)}</p>}
     </section>
   );
 }
