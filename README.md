@@ -1,4 +1,22 @@
+<p align="center">
+  <a href="https://nyaisaathi.vercel.app"><img src="public/logo.png" alt="NyAiSaathi" width="360"></a>
+</p>
+
+<h3 align="center">
+  🌐 <a href="https://nyaisaathi.vercel.app">Open the live website: nyaisaathi.vercel.app</a>
+</h3>
+
+<p align="center">
+  <a href="https://nyaisaathi.vercel.app"><strong>Live website</strong></a> ·
+  <a href="#what-it-does">Features</a> ·
+  <a href="#run-it-locally">Run it locally</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="SECURITY.md">Security</a>
+</p>
+
 # NyAiSaathi
+
+> **Try it now:** open **https://nyaisaathi.vercel.app** on a phone or computer. No sign-up is needed. Pick a language, then take a photo of a court paper (or paste its text) to get a plain-language explanation you can listen to, or ask a question by voice.
 
 A web app that explains bail orders, bail bonds, charge sheets and other English court papers to prisoners in India and their families, **in their own language, with audio**.
 
@@ -36,6 +54,8 @@ The free tier has per-minute and per-day request limits, and Google's newest mod
 Requires Node.js 20 or newer.
 
 ```bash
+git clone https://github.com/sanjukta0902/NyAi-Saathi-.git
+cd NyAi-Saathi-
 npm install
 cp .env.example .env.local   # then paste your GEMINI_API_KEY into .env.local
 npm run dev
