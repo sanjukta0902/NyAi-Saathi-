@@ -86,7 +86,8 @@ export function useSpeaker(ttsLanguages: string[], dictVersion: string) {
     setState({ playingId: null, loadingId: null, error: null });
   }, []);
 
-  useEffect(() => stop, [stop]);
+  // Stop any audio when the page unmounts.
+  useEffect(() => () => stop(), [stop]);
 
   const playBrowser = useCallback(async (text: string, lang: Language, id: string, token: number, serverFailed = false) => {
     // Chrome fills its voice list a moment after the page loads; wait briefly for it.

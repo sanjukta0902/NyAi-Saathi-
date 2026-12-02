@@ -26,8 +26,14 @@ export default function AskPanel({ serverVoice, context }: { serverVoice: boolea
   const endRef = useRef<HTMLDivElement>(null);
   const dir = lang.rtl ? "rtl" : "ltr";
 
-  useEffect(() => setMicOk(canRecord(serverVoice)), [serverVoice]);
-  useEffect(() => endRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }), [turns.length]);
+  useEffect(() => {
+    setMicOk(canRecord(serverVoice));
+  }, [serverVoice]);
+  // Braces matter: newer browsers return a Promise from scrollIntoView(), and an effect must
+  // return nothing (or a cleanup function), otherwise React crashes the page.
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, [turns.length]);
 
   async function ask(question: string) {
     const text = question.trim();
