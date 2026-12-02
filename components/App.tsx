@@ -342,8 +342,8 @@ function HeroArt({ word }: { word: string }) {
           <rect x="70" y="134" width="80" height="6" rx="3" fill="#c9c2b4" />
           <rect x="70" y="156" width="104" height="6" rx="3" fill="#c9c2b4" />
           <rect x="70" y="170" width="90" height="6" rx="3" fill="#c9c2b4" />
-          <circle cx="160" cy="203" r="13" fill="none" stroke="#d9534f" strokeWidth="3" />
-          <path d="M154 203h12M160 197v12" stroke="#d9534f" strokeWidth="2.5" strokeLinecap="round" />
+          <circle cx="160" cy="203" r="13" fill="none" stroke="#fca311" strokeWidth="3" />
+          <path d="M154 203h12M160 197v12" stroke="#fca311" strokeWidth="2.5" strokeLinecap="round" />
         </g>
         <g>
           <path d="M178 120h112a16 16 0 0 1 16 16v54a16 16 0 0 1-16 16h-62l-22 20v-20h-28a16 16 0 0 1-16-16v-54a16 16 0 0 1 16-16z" fill="url(#bubble)" />

@@ -2741,3 +2741,215 @@ html[data-splash="play"] .site-header .brand-logo {
     display: none !important;
   }
 }
+
+/* =====================================================================
+   Theme: "Black & Gold Elegance"
+   White (primary) · black #000000 and navy #14213D (secondary) ·
+   gold #FCA311 (highlight) · light grey #E5E5E5 (lines and soft panels).
+   Gold is too light for text on white, so gold surfaces carry black text
+   and gold-coloured text uses a darker gold (--accent-text, 5.2:1 on white).
+   Last in the file so it overrides the earlier themes.
+   ===================================================================== */
+:root {
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #f4f4f4;
+  --ink: #000000;
+  --ink-2: #4a5468;
+  --line: #e5e5e5;
+  --brand: #14213d; /* navy: buttons, chips, step numbers */
+  --brand-deep: #000000;
+  --brand-ink: #ffffff;
+  --brand-soft: #eef0f4;
+  --accent: #fca311; /* gold fill */
+  --accent-2: #fca311; /* gold icons on navy */
+  --accent-ink: #000000; /* text on gold */
+  --accent-text: #9c5f08; /* gold-coloured text on white */
+  --accent-soft: #fff4e0;
+  --warn: #9c5f08;
+  --warn-soft: #fff4e0;
+  --glass-dark: rgb(20 33 61 / 0.88);
+  --glass-dark-edge: rgb(255 255 255 / 0.1);
+  --glass-gold: rgb(252 163 17 / 0.94);
+  --glass-shadow: 0 10px 34px -14px rgb(20 33 61 / 0.22), inset 0 1px 0 rgb(255 255 255 / 0.85);
+  --glass-line: rgb(20 33 61 / 0.08);
+  --pattern-line: rgb(20 33 61 / 0.07);
+  --pattern-node: rgb(20 33 61 / 0.16);
+  --pattern-gold: rgb(252 163 17 / 0.16);
+  --pattern-navy: rgb(20 33 61 / 0.09);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #000000;
+    --surface: #0b1222;
+    --surface-2: #111b31;
+    --ink: #ffffff;
+    --ink-2: #b4bccb;
+    --line: #22304f;
+    --brand: #14213d;
+    --brand-deep: #0a1122;
+    --brand-soft: #111b31;
+    --accent: #fca311;
+    --accent-2: #fca311;
+    --accent-ink: #000000;
+    --accent-text: #fca311;
+    --accent-soft: #2a1f08;
+    --warn: #fcb94a;
+    --warn-soft: #2a1f08;
+    --glass: rgb(11 18 34 / 0.6);
+    --glass-strong: rgb(11 18 34 / 0.86);
+    --glass-tint: rgb(17 27 49 / 0.55);
+    --glass-edge: rgb(255 255 255 / 0.08);
+    --glass-line: rgb(255 255 255 / 0.07);
+    --glass-shadow: 0 10px 34px -14px rgb(0 0 0 / 0.7), inset 0 1px 0 rgb(255 255 255 / 0.05);
+    --glass-dark: rgb(20 33 61 / 0.8);
+    --pattern-line: rgb(255 255 255 / 0.05);
+    --pattern-node: rgb(252 163 17 / 0.22);
+    --pattern-gold: rgb(252 163 17 / 0.12);
+    --pattern-navy: rgb(40 66 122 / 0.28);
+  }
+}
+
+/* Gold-coloured text and outlines use the darker, readable gold */
+.helpline {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+.helpline strong,
+.hero-kicker,
+.label-icon,
+.link-btn,
+.r-section h3,
+.eyebrow,
+.right-num,
+.footer-cta svg,
+.dropzone .btn-big svg {
+  color: var(--accent-text);
+}
+.listen {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+/* Anything filled with gold gets black text */
+.hero-step.is-playing,
+.lang-btn.active,
+.step-num-alt,
+.key-points .numbered > .list-item::before,
+.btn-accent,
+.voice-card .listen-big,
+.listen.is-playing,
+.page-voice,
+.camera-shutter {
+  color: var(--accent-ink);
+}
+.lang-btn.active .lang-en {
+  color: rgb(0 0 0 / 0.68);
+}
+.hero-step.is-playing .step-icon {
+  background: rgb(0 0 0 / 0.12);
+  color: var(--accent-ink);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .page-voice,
+  :root:not([data-theme="light"]) .btn-accent,
+  :root:not([data-theme="light"]) .voice-card .listen-big,
+  :root:not([data-theme="light"]) .step-num-alt {
+    color: var(--accent-ink);
+  }
+  :root:not([data-theme="light"]) .page-voice.is-playing {
+    color: #fff;
+  }
+}
+
+/* Navy glass chips and top buttons; selected language in gold */
+.lang-btn:hover,
+.hero-step:hover {
+  background: rgb(0 0 0 / 0.9);
+  border-color: rgb(252 163 17 / 0.5);
+}
+.lang-btn.active,
+.hero-step.is-playing {
+  background: var(--glass-gold);
+  border-color: rgb(255 255 255 / 0.35);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.4), 0 8px 22px -10px rgb(252 163 17 / 0.7);
+}
+
+/* Floating Listen button: gold, with a black icon disc */
+.page-voice {
+  background: var(--glass-gold);
+  border: 1px solid rgb(255 255 255 / 0.35);
+  box-shadow: 0 10px 26px -10px rgb(252 163 17 / 0.75), 0 0 0 4px var(--bg);
+}
+.page-voice-icon {
+  background: #000;
+  color: var(--accent);
+}
+.page-voice.is-playing {
+  background: var(--brand);
+  color: #fff;
+}
+.page-voice.is-playing .page-voice-icon {
+  background: var(--accent);
+  color: #000;
+}
+.camera-shutter {
+  box-shadow: 0 0 0 4px rgb(252 163 17 / 0.35);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .lang-btn.active,
+  .page-voice {
+    background: var(--accent);
+  }
+}
+
+/* =====================================================================
+   Animated background: a fine navy diamond lattice that drifts slowly,
+   with a gold light that sweeps across it and a soft navy glow.
+   Replaces the dot grid. Off for reduced motion and print.
+   ===================================================================== */
+body::before {
+  inset: -160px;
+  background-image:
+    radial-gradient(circle, var(--pattern-node) 1.6px, transparent 2px),
+    repeating-linear-gradient(45deg, var(--pattern-line) 0 1px, transparent 1px 34px),
+    repeating-linear-gradient(-45deg, var(--pattern-line) 0 1px, transparent 1px 34px);
+  /* nodes sit where the diagonal lines cross */
+  background-size: 48.08px 48.08px, auto, auto;
+  background-position: 24.04px 0, 0 0, 0 0;
+  -webkit-mask-image: radial-gradient(ellipse 85% 70% at 50% 38%, rgb(0 0 0 / 0.35) 15%, #000 70%);
+  mask-image: radial-gradient(ellipse 85% 70% at 50% 38%, rgb(0 0 0 / 0.35) 15%, #000 70%);
+  animation: lattice-drift 60s linear infinite;
+}
+body::after {
+  inset: -20%;
+  background:
+    radial-gradient(38% 30% at 20% 22%, var(--pattern-gold), transparent 70%),
+    radial-gradient(42% 36% at 82% 78%, var(--pattern-navy), transparent 70%),
+    radial-gradient(30% 26% at 70% 30%, var(--pattern-navy), transparent 70%);
+  animation: lattice-light 26s ease-in-out infinite alternate;
+}
+@keyframes lattice-drift {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(96.16px, 0, 0); /* two lattice cells: loops seamlessly */
+  }
+}
+@keyframes lattice-light {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(6%, 4%, 0) rotate(6deg);
+  }
+  100% {
+    transform: translate3d(-4%, 6%, 0) rotate(-4deg);
+  }
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .helpline {
+    background: rgb(20 33 61 / 0.6);
+  }
+}
