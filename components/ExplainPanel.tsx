@@ -1,0 +1,310 @@
+"use client";
+
+import { useRef, useState } from "react";
+import type { Language } from "@/lib/languages";
+import type { Explanation } from "@/lib/schemas";
+import { authHeaders } from "@/lib/client/api";
+import { MAX_TOTAL_BASE64, prepareFile, type PreparedFile } from "@/lib/client/files";
+import { CameraIcon, FileIcon, Spinner, XIcon } from "./icons";
+import ResultView from "./ResultView";
+import AskPanel from "./AskPanel";
+
+type Status =
+  | { kind: "idle" }
+  | { kind: "working"; stage: "uploading" | "reading" | "writing"; chars: number }
+  | { kind: "error"; message: string };
+
+// Rough size of a typical explanation, used only to move the progress bar.
+const EXPECTED_CHARS = 9000;
+
+export default function ExplainPanel({ lang, serverVoice }: { lang: Language; serverVoice: boolean }) {
+  const [files, setFiles] = useState<PreparedFile[]>([]);
+  const [text, setText] = useState("");
+  const [showPaste, setShowPaste] = useState(false);
+  const [preparing, setPreparing] = useState(false);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const [status, setStatus] = useState<Status>({ kind: "idle" });
+  const [result, setResult] = useState<{ data: Explanation; lang: Language } | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const cameraRef = useRef<HTMLInputElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const totalBytes = files.reduce((n, f) => n + f.bytes, 0);
+  const working = status.kind === "working";
+
+  async function addFiles(list: FileList | null) {
+    if (!list?.length) return;
+    setFileError(null);
+    setPreparing(true);
+    const added: PreparedFile[] = [];
+    let total = totalBytes;
+    for (const file of Array.from(list)) {
+      try {
+        const p = await prepareFile(file);
+        if (total + p.bytes > MAX_TOTAL_BASE64) {
+          setFileError("That is too much to send at once. Explain these pages first, then add the rest.");
+          break;
+        }
+        if (files.length + added.length >= 10) {
+          setFileError("At most 10 pages at a time.");
+          break;
+        }
+        total += p.bytes;
+        added.push(p);
+      } catch (e) {
+        setFileError((e as Error).message);
+      }
+    }
+    setFiles((f) => [...f, ...added]);
+    setPreparing(false);
+  }
+
+  async function explain() {
+    abortRef.current?.abort();
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
+    setStatus({ kind: "working", stage: "uploading", chars: 0 });
+    const requestLang = lang;
+    try {
+      const res = await fetch("/api/explain", {
+        method: "POST",
+        headers: authHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({
+          language: requestLang.id,
+          text: text.trim() || undefined,
+          files: files.map((f) => ({ mediaType: f.mediaType, data: f.data })),
+        }),
+        signal: ctrl.signal,
+      });
+      if (!res.ok || !res.body) {
+        const j = (await res.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(
+          j?.error ?? (res.status === 413 ? "The upload is too large. Try fewer pages." : `Server error (${res.status}).`),
+        );
+      }
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buf = "";
+      let done = false;
+      while (!done) {
+        const chunk = await reader.read();
+        done = chunk.done;
+        buf += decoder.decode(chunk.value ?? new Uint8Array(), { stream: !done });
+        let nl: number;
+        while ((nl = buf.indexOf("\n")) >= 0) {
+          const line = buf.slice(0, nl).trim();
+          buf = buf.slice(nl + 1);
+          if (!line) continue;
+          const msg = JSON.parse(line) as
+            | { type: "progress"; stage: "reading" | "writing"; chars: number }
+            | { type: "ping" }
+            | { type: "result"; data: Explanation }
+            | { type: "error"; error: string };
+          if (msg.type === "progress") setStatus({ kind: "working", stage: msg.stage, chars: msg.chars });
+          else if (msg.type === "result") {
+            setResult({ data: msg.data, lang: requestLang });
+            setStatus({ kind: "idle" });
+            requestAnimationFrame(() =>
+              document.getElementById("result")?.scrollIntoView({ behavior: "smooth", block: "start" }),
+            );
+            return;
+          } else if (msg.type === "error") throw new Error(msg.error);
+        }
+      }
+      throw new Error("The connection closed before the explanation was ready. Please try again.");
+    } catch (e) {
+      if ((e as Error).name === "AbortError") {
+        setStatus({ kind: "idle" });
+        return;
+      }
+      const m = (e as Error).message;
+      setStatus({
+        kind: "error",
+        message: m === "Failed to fetch" ? "No internet connection. Please check the network and try again." : m,
+      });
+    }
+  }
+
+  function reset() {
+    abortRef.current?.abort();
+    setFiles([]);
+    setText("");
+    setResult(null);
+    setStatus({ kind: "idle" });
+    setFileError(null);
+  }
+
+  const canExplain = !working && !preparing && (files.length > 0 || text.trim().length > 0);
+  const pct =
+    status.kind === "working"
+      ? status.stage === "uploading"
+        ? 4
+        : status.stage === "reading"
+          ? 10
+          : Math.min(95, 10 + (status.chars / EXPECTED_CHARS) * 85)
+      : 0;
+
+  return (
+    <div className="stack">
+      <section className="card no-print" aria-labelledby="upload-h">
+        <h2 id="upload-h">1. Add the paper</h2>
+        <p className="muted">
+          Take a clear photo of each page in good light, or upload a PDF. Bail order, bail bond, charge sheet, summons —
+          any court or police paper in English.
+        </p>
+
+        <div className="upload-actions">
+          <button type="button" className="btn btn-big" onClick={() => cameraRef.current?.click()} disabled={working}>
+            <CameraIcon size={26} />
+            <span>
+              Take photo
+              <small lang="hi">फ़ोटो लें</small>
+            </span>
+          </button>
+          <button type="button" className="btn btn-big" onClick={() => fileRef.current?.click()} disabled={working}>
+            <FileIcon size={26} />
+            <span>
+              Upload photo / PDF
+              <small lang="hi">फ़ाइल चुनें</small>
+            </span>
+          </button>
+          <input
+            ref={cameraRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            hidden
+            onChange={(e) => {
+              addFiles(e.target.files);
+              e.target.value = "";
+            }}
+          />
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*,application/pdf"
+            multiple
+            hidden
+            onChange={(e) => {
+              addFiles(e.target.files);
+              e.target.value = "";
+            }}
+          />
+        </div>
+
+        {preparing && (
+          <p className="muted row">
+            <Spinner size={16} /> Preparing pages…
+          </p>
+        )}
+        {fileError && <p className="error-text">{fileError}</p>}
+
+        {files.length > 0 && (
+          <ol className="thumbs" aria-label="Pages added">
+            {files.map((f, i) => (
+              <li key={f.id} className="thumb">
+                {f.previewUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={f.previewUrl} alt={`Page ${i + 1}`} />
+                ) : (
+                  <div className="thumb-pdf">
+                    <FileIcon size={28} />
+                    <span>PDF</span>
+                  </div>
+                )}
+                <span className="thumb-n">Page {i + 1}</span>
+                <button
+                  type="button"
+                  className="thumb-x"
+                  aria-label={`Remove page ${i + 1}`}
+                  onClick={() => setFiles((all) => all.filter((x) => x.id !== f.id))}
+                  disabled={working}
+                >
+                  <XIcon size={16} />
+                </button>
+              </li>
+            ))}
+          </ol>
+        )}
+
+        <button type="button" className="link-btn" onClick={() => setShowPaste((s) => !s)} aria-expanded={showPaste}>
+          {showPaste ? "Hide text box" : "Or paste the text instead"}
+        </button>
+        {showPaste && (
+          <textarea
+            className="input textarea"
+            rows={7}
+            placeholder="Paste the English text of the court order here…"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            disabled={working}
+          />
+        )}
+      </section>
+
+      <section className="card no-print" aria-labelledby="go-h">
+        <h2 id="go-h">2. Explain in {lang.name}</h2>
+        {result && result.lang.id !== lang.id && !working && (
+          <p className="note">The explanation below is in {result.lang.name}. Press the button to explain it again in {lang.name}.</p>
+        )}
+        <div className="row wrap-row">
+          <button type="button" className="btn btn-primary btn-big" disabled={!canExplain} onClick={explain}>
+            {working ? <Spinner size={22} /> : null}
+            <span>
+              {working ? "Working…" : `Explain in ${lang.native}`}
+              {!working && <small>Explain · समझाएं</small>}
+            </span>
+          </button>
+          {working && (
+            <button type="button" className="btn" onClick={() => abortRef.current?.abort()}>
+              Cancel
+            </button>
+          )}
+          {(files.length > 0 || text || result) && !working && (
+            <button type="button" className="btn btn-ghost" onClick={reset}>
+              Start over
+            </button>
+          )}
+        </div>
+
+        {status.kind === "working" && (
+          <div className="progress-wrap" role="status" aria-live="polite">
+            <div className="progress">
+              <div className="progress-bar" style={{ width: `${pct}%` }} />
+            </div>
+            <p className="muted">
+              {status.stage === "uploading"
+                ? "Sending pages…"
+                : status.stage === "reading"
+                  ? "Reading the document carefully… this can take a minute."
+                  : `Writing the explanation in ${lang.name}…`}
+            </p>
+          </div>
+        )}
+        {status.kind === "error" && (
+          <div className="alert alert-error" role="alert">
+            {status.message}
+          </div>
+        )}
+      </section>
+
+      {result && (
+        <>
+          <ResultView data={result.data} lang={result.lang} />
+          <AskPanel
+            key={`${result.lang.id}-${result.data.extracted_text.length}`}
+            lang={lang}
+            serverVoice={serverVoice}
+            context={buildContext(result.data)}
+          />
+        </>
+      )}
+      {!result && <AskPanel lang={lang} serverVoice={serverVoice} context="" />}
+    </div>
+  );
+}
+
+function buildContext(d: Explanation): string {
+  const { extracted_text, ...rest } = d;
+  return `Original document text:\n${extracted_text}\n\nExplanation already given to the person (JSON):\n${JSON.stringify(rest)}`;
+}

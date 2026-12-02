@@ -1,0 +1,103 @@
+# NyAiSaathi
+
+A web app that explains bail orders, bail bonds, charge sheets and other English court papers to prisoners in India and their families, **in their own language, with audio**.
+
+Built for legal-aid lawyers, paralegal volunteers, jail staff and family members to use on a phone, a tablet or a jail kiosk. It runs on **Google Gemini's free tier**, so it costs nothing to operate at small scale.
+
+## What it does
+
+| Feature | How |
+|---|---|
+| **Read the paper** | Take a photo of each page (or upload a PDF, or paste text). Photos are compressed in the browser so they upload over weak networks. |
+| **Explain in plain words** | The AI reads the document and returns a structured explanation: bail status, amounts, every condition, important dates, charges with plain meanings, legal terms, next steps, and warnings about anything unclear. |
+| **13 languages** | Hindi, Bengali, Marathi, Telugu, Tamil, Gujarati, Kannada, Malayalam, Odia, Punjabi, Assamese, Urdu, simple English. |
+| **Read aloud** | Every section has a Listen button, plus "Listen to everything". Uses Gemini's free voices (all languages except Urdu), or Sarvam AI voices if configured, otherwise the device's own voices. |
+| **Ask questions by voice** | Speak or type a question; the answer comes back in the same language and is read aloud automatically. |
+| **Know your rights** | 11 cards on free legal aid, default bail, Section 479 BNSS (undertrial release), bailable offences, sureties and more, translated on demand with audio. |
+| **Check the translation** | "Show English" shows the English version next to each item and the original wording of every bail condition, so a lawyer can verify it. |
+| **Print** | A clean printout to leave with the person or their family. |
+| **Access code** | Optional shared code so only your volunteers can use the service. |
+
+Nothing is stored by this app: documents go to the AI service to produce the explanation and are then discarded.
+
+## Get a free Gemini API key
+
+1. Go to https://aistudio.google.com/apikey and sign in with a Google account.
+2. Click **Create API key** and copy it.
+
+The free tier has per-minute and per-day request limits, and Google's newest model is sometimes overloaded. The app handles this automatically: it retries, then switches to a lighter free model. Read-aloud has the smallest free quota (a few requests a minute); when it runs out, the app reads the rest with the phone's own voice. If many people use the app at once, some may still see "please try again in a minute". To remove the limits, enable billing on the Google project (paid usage is cheap), or switch to Claude (below).
+
+## Run it locally
+
+Requires Node.js 20 or newer.
+
+```bash
+npm install
+cp .env.example .env.local   # then paste your GEMINI_API_KEY into .env.local
+npm run dev
+```
+
+Open http://localhost:3000.
+
+## Deploy to Vercel
+
+1. Push this folder to a GitHub repository.
+2. On https://vercel.com/new, import the repository. Vercel detects Next.js automatically; no build settings need changing.
+3. Under **Environment Variables**, add:
+
+   | Name | Required | What it is |
+   |---|---|---|
+   | `GEMINI_API_KEY` | **Yes** (or `ANTHROPIC_API_KEY`) | Free key from https://aistudio.google.com/apikey. Explanations, questions, voices, voice questions. |
+   | `ACCESS_CODE` | Recommended | Any code you choose. Users must enter it first. Without it, anyone with the link can use up your free quota. |
+   | `SARVAM_API_KEY` | No | Sarvam AI voices for Indian languages, used instead of Gemini voices. https://dashboard.sarvam.ai |
+   | `ANTHROPIC_API_KEY` | No | Paid alternative to Gemini (Claude). Used when `GEMINI_API_KEY` is not set, or when `AI_PROVIDER=anthropic`. |
+   | `AI_PROVIDER` | No | `gemini` or `anthropic` to force one. |
+   | `GEMINI_MODEL` | No | Defaults to `gemini-4-hydrogen`. Use `gemini-3.5-flash-lite` for higher free limits and faster answers, at some loss of accuracy. |
+   | `GEMINI_FALLBACK_MODELS` | No | Comma-separated models tried when the main one is overloaded or out of free quota. Defaults to `gemini-3.5-flash-lite`. |
+   | `GEMINI_TTS_MODEL` | No | Defaults to `gemini-3.8-flash-lite-tts`; `gemini-3.8-flash-tts` is used automatically when it is busy. |
+   | `ANTHROPIC_MODEL` | No | Defaults to `claude-opus-5-5`. `claude-haiku-5-5` is far cheaper. |
+
+4. Click **Deploy**.
+
+Or from the command line: `npx vercel` and then `npx vercel --prod`, adding the variables with `npx vercel env add`.
+
+**Function time limits:** explaining a long multi-page document can take one to two minutes. The routes ask for up to 300 seconds (`maxDuration`), which Vercel allows on all plans with Fluid Compute (the default for new projects). If you see timeouts on an older project, enable Fluid Compute in the project settings.
+
+**Upload size:** Vercel limits request bodies to 4.5 MB. The app compresses photos and keeps each request under that limit; PDFs must be under 3 MB. For larger documents, explain them in batches of pages.
+
+## How it works
+
+```
+Browser                                   Server (Vercel functions)              External APIs
+───────                                   ─────────────────────────              ─────────────
+photo → compress (canvas, JPEG) ─────────► /api/explain ── stream ─────────────► Gemini (or Claude): vision + JSON schema
+          progress bar ◄──── NDJSON ◄────┘
+Listen button ───────────────────────────► /api/tts ───────────────────────────► Gemini TTS (or Sarvam)
+                 (falls back to the browser's speechSynthesis)
+Mic → record → convert to 16 kHz WAV ────► /api/stt ───────────────────────────► Gemini transcription (or Sarvam)
+                 (falls back to the browser's SpeechRecognition)
+Question ────────────────────────────────► /api/ask ───────────────────────────► Gemini (or Claude)
+Rights tab ──────────────────────────────► /api/rights (cached per language) ──► Gemini (or Claude): translation
+```
+
+- `lib/ai.ts`: picks the AI provider. `lib/gemini.ts` and `lib/claude.ts` implement each one.
+- `lib/voice.ts`: picks the voice provider per language.
+- `lib/prompts.ts`: the instructions given to the AI: plain spoken language, exact numbers and dates, never guessing, current Indian law (BNS / BNSS / BSA), free legal aid.
+- `lib/schemas.ts`: the structured output each explanation must follow (every item in the local language and in English).
+- `lib/rights.ts`: the English source of the "Know your rights" cards. **Have a lawyer review it before wide use.** Change `VERSION` in `components/RightsPanel.tsx` after editing it so browsers drop cached translations.
+- `lib/languages.ts`: add or remove languages here.
+
+## Before you use this with real people
+
+- **Privacy on the free tier.** Google's free tier states that submitted content may be used to improve Google's products. Court papers contain names, FIR numbers and charges. The app shows users a notice and suggests covering names and addresses before photographing. For real deployments with prisoners' data, enable billing on the Gemini project (paid-tier content is not used to improve products) or use Claude. Check the providers' current terms and India's Digital Personal Data Protection Act, 2023.
+- **Legal review.** Have a criminal lawyer check the rights cards and a sample of explanations in each language you deploy.
+- **Human in the loop.** The app is designed to be used *with* a paralegal or lawyer, who can turn on "Show English" to verify. AI can misread a blurry photo or mistranslate a term.
+- **Partners.** Work with your State or District Legal Services Authority (NALSA / SLSA / DLSA) for access to prisons and real-world testing.
+
+## Project scripts
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Development server at http://localhost:3000 |
+| `npm run build` | Production build (what Vercel runs) |
+| `npm run typecheck` | TypeScript check |
