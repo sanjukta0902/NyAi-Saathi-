@@ -1,21 +1,23 @@
 :root {
-  /* Minimal warm brown theme */
-  --bg: #f7f2eb;
-  --surface: #fffdf9;
-  --surface-2: #f2ebe2;
-  --ink: #2b1d14;
-  --ink-2: #6b5849;
-  --line: #e6d9ca;
-  --brand: #6f4428;
-  --brand-deep: #45291a;
+  /* Theme: white (primary), dark grey (secondary), maroon red (accent) */
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #f4f4f5;
+  --ink: #18181b;
+  --ink-2: #57575f;
+  --line: #e4e4e7;
+  --brand: #2b2b30; /* dark grey: buttons, chips, step numbers */
+  --brand-deep: #1c1c20;
   --brand-ink: #ffffff;
-  --brand-soft: #f1e5d8;
-  --accent: #a4561f;
-  --accent-2: #e2b07c;
-  --accent-soft: #f8ecdf;
-  --hero-1: #45291a;
-  --hero-2: #45291a;
-  --hero-3: #45291a;
+  --brand-soft: #f4f4f5;
+  --accent: #8e1f2f; /* maroon red */
+  --accent-2: #e58b97; /* lighter maroon for icons on dark grey */
+  --accent-soft: #fbecee;
+  --hero-1: #ffffff;
+  --hero-2: #ffffff;
+  --hero-3: #ffffff;
+  --heading: "Suisse Int'l", "Suisse Intl", "SuisseIntl", var(--font-inter), var(--font);
+  --subheading: var(--font-mulish), var(--font);
   --good: #1d7a46;
   --good-soft: #e3f3e8;
   --bad: #b42318;
@@ -35,22 +37,22 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #16110d;
-    --surface: #1f1813;
-    --surface-2: #2a211a;
-    --ink: #f3ebe2;
-    --ink-2: #bba996;
-    --line: #3a2e24;
-    --brand: #d4a174;
-    --brand-deep: #120d09;
-    --brand-ink: #24170d;
-    --brand-soft: #33261b;
-    --accent: #e0a066;
-    --accent-2: #e8bb8c;
-    --accent-soft: #33261b;
-    --hero-1: #241a12;
-    --hero-2: #241a12;
-    --hero-3: #241a12;
+    --bg: #121214;
+    --surface: #1b1b1f;
+    --surface-2: #232328;
+    --ink: #f4f4f5;
+    --ink-2: #a8a8b0;
+    --line: #2f2f35;
+    --brand: #3a3a41;
+    --brand-deep: #0c0c0e;
+    --brand-ink: #ffffff;
+    --brand-soft: #232328;
+    --accent: #d2505f;
+    --accent-2: #ec8e9a;
+    --accent-soft: #3a1c21;
+    --hero-1: #121214;
+    --hero-2: #121214;
+    --hero-3: #121214;
     --shadow-lg: none;
     --good: #5fd08f;
     --good-soft: #15321f;
@@ -1950,5 +1952,274 @@ body {
   }
   .tabs + * {
     display: block;
+  }
+}
+
+/* =====================================================================
+   Theme: white primary, dark grey secondary, maroon red accent.
+   Headings in Suisse Int'l (Inter fallback), subheadings in Mulish.
+   Last in the file so it overrides the earlier themes.
+   ===================================================================== */
+h1,
+h2,
+.brand-name,
+.result-head h2 {
+  font-family: var(--heading);
+  letter-spacing: -0.02em;
+}
+h3,
+.section-label,
+.tab,
+.hero-kicker,
+.hero-step,
+.brand-sub,
+.eyebrow,
+.step-h small,
+.voice-text strong,
+.page-voice,
+.btn-big,
+.listen-big,
+.lang-native,
+.footer-cta strong {
+  font-family: var(--subheading);
+}
+body {
+  background: var(--bg);
+}
+
+/* Header + hero on white */
+.hero-wrap {
+  background: var(--bg);
+  color: var(--ink);
+  padding-bottom: 20px;
+}
+.brand-mark rect {
+  fill: var(--accent);
+  fill-opacity: 1;
+}
+.brand-mark path {
+  stroke: #fff;
+}
+.brand-mark path + path {
+  fill: #fff;
+}
+.brand-name {
+  color: var(--ink);
+}
+.brand-ai {
+  color: var(--accent);
+}
+.brand-sub {
+  color: var(--ink-2);
+}
+.helpline {
+  background: transparent;
+  border: 1.5px solid var(--accent);
+  color: var(--accent);
+  padding: 6px 14px;
+}
+.helpline:hover {
+  background: var(--accent-soft);
+}
+.helpline small {
+  display: none;
+}
+.helpline strong {
+  color: var(--accent);
+}
+.hero-kicker {
+  background: var(--accent-soft);
+  color: var(--accent);
+  padding: 3px 12px;
+  border-radius: 999px;
+  font-weight: 700;
+}
+.hero h1 {
+  color: var(--ink);
+  font-weight: 700;
+}
+.hero-accent {
+  color: var(--ink);
+}
+.hero-hindi {
+  color: var(--ink-2);
+}
+
+/* The three top buttons: dark grey with maroon icons */
+.hero-step {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #fff;
+}
+.hero-step:hover {
+  background: var(--brand-deep);
+  border-color: var(--brand-deep);
+}
+.step-icon {
+  background: rgb(255 255 255 / 0.08);
+  color: var(--accent-2);
+}
+.hero-step.is-playing {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.hero-step.is-playing .step-icon {
+  background: #fff;
+  color: var(--accent);
+}
+
+/* Main area no longer overlaps a dark band */
+main.wrap.main {
+  margin-top: 0;
+}
+
+/* Language picker: light grey panel with dark grey chips */
+.lang-section {
+  background: var(--surface-2);
+  border: 0;
+}
+.label-icon {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.lang-btn {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #fff;
+}
+.lang-btn .lang-en {
+  color: rgb(255 255 255 / 0.65);
+}
+.lang-btn:hover {
+  border-color: var(--accent);
+}
+.lang-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.lang-btn.active .lang-en {
+  color: rgb(255 255 255 / 0.85);
+}
+
+/* Tabs, steps and buttons */
+.tab.active {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+.tab.active .tab-icon,
+.step-num {
+  background: var(--brand);
+  color: #fff;
+}
+.step-num-alt,
+.key-points .numbered > .list-item::before {
+  background: var(--accent);
+  color: #fff;
+}
+.btn-primary,
+.bubble-user {
+  background: var(--brand);
+  color: #fff;
+}
+.btn-accent {
+  background: var(--accent);
+  color: #fff;
+}
+.link-btn {
+  color: var(--accent);
+}
+.r-section h3,
+.eyebrow {
+  color: var(--accent);
+}
+.result {
+  border-top-color: var(--accent);
+}
+.progress-bar {
+  background: var(--accent);
+}
+.voice-card {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+.voice-card .listen-big {
+  background: var(--accent);
+  color: #fff;
+}
+.voice-card .listen-big.is-playing {
+  background: var(--brand);
+}
+.listen {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.listen:hover {
+  background: var(--accent-soft);
+}
+.listen.is-playing {
+  background: var(--accent);
+  color: #fff;
+}
+.key-points .key-point,
+.chip {
+  background: var(--accent-soft);
+  border-color: transparent;
+}
+.dropzone.is-dragging,
+.dropzone.attention {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.dropzone .btn-big svg {
+  color: var(--accent);
+}
+.right-card::before,
+.right-card:nth-child(n) {
+  --card-accent: var(--accent);
+}
+.right-num {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.footer-cta {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+.footer-cta svg {
+  color: var(--accent);
+}
+
+/* Floating Listen button in maroon */
+.page-voice {
+  background: var(--accent);
+  color: #fff;
+  box-shadow: 0 10px 26px -10px rgb(142 31 47 / 0.6), 0 0 0 4px var(--bg);
+}
+.page-voice::before {
+  border-color: var(--accent);
+}
+.page-voice-icon {
+  background: #fff;
+  color: var(--accent);
+}
+.page-voice.is-playing {
+  background: var(--brand);
+  color: #fff;
+  box-shadow: 0 10px 26px -10px rgb(0 0 0 / 0.5), 0 0 0 4px var(--bg);
+}
+.page-voice.is-playing .page-voice-icon {
+  color: var(--brand);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .page-voice,
+  :root:not([data-theme="light"]) .btn-accent,
+  :root:not([data-theme="light"]) .voice-card .listen-big,
+  :root:not([data-theme="light"]) .step-num-alt {
+    color: #fff;
+  }
+  :root:not([data-theme="light"]) .page-voice.is-playing {
+    background: var(--brand);
+    color: #fff;
   }
 }

@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Noto_Naskh_Arabic, Noto_Sans_Meetei_Mayek, Noto_Sans_Ol_Chiki, Open_Sans } from "next/font/google";
+import { Inter, Mulish, Noto_Naskh_Arabic, Noto_Sans_Meetei_Mayek, Noto_Sans_Ol_Chiki, Open_Sans } from "next/font/google";
 import "./globals.css";
 
 // Open Sans for Latin text. Most Indian scripts use the device's own Noto / Nirmala fonts;
@@ -11,6 +11,10 @@ const openSans = Open_Sans({
   variable: "--font-open-sans",
   display: "swap",
 });
+// Headings: Suisse Int'l when it is installed on the device (it is a paid font and cannot be
+// bundled); otherwise Inter, its closest free match. Subheadings: Mulish.
+const inter = Inter({ subsets: ["latin"], weight: ["500", "600", "700"], variable: "--font-inter", display: "swap" });
+const mulish = Mulish({ subsets: ["latin"], weight: ["500", "600", "700", "800"], variable: "--font-mulish", display: "swap" });
 const olChiki = Noto_Sans_Ol_Chiki({ subsets: ["ol-chiki"], variable: "--font-ol-chiki", display: "swap", preload: false });
 const meitei = Noto_Sans_Meetei_Mayek({ subsets: ["meetei-mayek"], variable: "--font-meitei", display: "swap", preload: false });
 const naskh = Noto_Naskh_Arabic({ subsets: ["arabic"], variable: "--font-arabic", display: "swap", preload: false });
@@ -26,14 +30,14 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#45291a" },
-    { media: "(prefers-color-scheme: dark)", color: "#241a12" },
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: dark)", color: "#121214" },
   ],
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="hi" className={`${openSans.variable} ${olChiki.variable} ${meitei.variable} ${naskh.variable}`}>
+    <html lang="hi" className={`${openSans.variable} ${inter.variable} ${mulish.variable} ${olChiki.variable} ${meitei.variable} ${naskh.variable}`}>
       <body>{children}</body>
     </html>
   );
