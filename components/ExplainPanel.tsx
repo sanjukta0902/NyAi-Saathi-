@@ -11,6 +11,7 @@ import { useSpeakerContext } from "./Speaker";
 import { CameraIcon, FileIcon, Spinner, UploadIcon, XIcon } from "./icons";
 import ResultView from "./ResultView";
 import AskPanel from "./AskPanel";
+import CameraCapture, { canUseLiveCamera } from "./CameraCapture";
 
 type Status =
   | { kind: "idle" }
@@ -39,6 +40,8 @@ export default function ExplainPanel({
   const { t, tr, lang, dict } = useI18n();
   const speaker = useSpeakerContext();
   const [attention, setAttention] = useState(false);
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [capturedThisTime, setCapturedThisTime] = useState(0);
   const [files, setFiles] = useState<PreparedFile[]>([]);
   const [text, setText] = useState("");
   const [showPaste, setShowPaste] = useState(false);
@@ -58,7 +61,17 @@ export default function ExplainPanel({
     onResultSpeech(result?.data.spoken_script ? [{ text: result.data.spoken_script }] : null);
   }, [result, onResultSpeech]);
 
-  async function addFiles(list: FileList | null) {
+  /** Opens the in-app live camera, or the phone's own picker where live camera isn't supported. */
+  function openCamera() {
+    if (canUseLiveCamera()) {
+      setCapturedThisTime(0);
+      setCameraOpen(true);
+    } else {
+      cameraRef.current?.click();
+    }
+  }
+
+  async function addFiles(list: FileList | File[] | null) {
     if (!list?.length) return;
     setFileError(null);
     setPreparing(true);
@@ -172,7 +185,7 @@ export default function ExplainPanel({
   actionsRef.current = {
     takePhoto: () => {
       document.getElementById("upload-h")?.scrollIntoView({ behavior: "smooth", block: "start" });
-      cameraRef.current?.click(); // must run inside the click to be allowed to open the camera
+      openCamera(); // runs inside the click, which phones require before opening the camera
     },
     explainOrGuide: () => {
       if (canExplain) {
@@ -229,7 +242,7 @@ export default function ExplainPanel({
             <UploadIcon size={22} /> {t("dropHere")}
           </div>
           <div className="upload-actions">
-            <button type="button" className="btn btn-big" onClick={() => cameraRef.current?.click()} disabled={working}>
+            <button type="button" className="btn btn-big" onClick={openCamera} disabled={working}>
               <CameraIcon size={26} />
               <span>{t("takePhoto")}</span>
             </button>
@@ -357,6 +370,24 @@ export default function ExplainPanel({
           </div>
         )}
       </section>
+
+      {cameraOpen && (
+        <CameraCapture
+          pagesTaken={capturedThisTime}
+          onCapture={(file) => {
+            setCapturedThisTime((n) => n + 1);
+            addFiles([file]);
+          }}
+          onClose={() => {
+            setCameraOpen(false);
+            document.getElementById("upload-h")?.scrollIntoView({ behavior: "smooth", block: "start" });
+          }}
+          onUploadInstead={() => {
+            setCameraOpen(false);
+            fileRef.current?.click();
+          }}
+        />
+      )}
 
       {result && (
         <>
