@@ -1,11 +1,13 @@
 // Translates lib/i18n/en.json (all on-screen text + rights cards) into every app language
 // and writes lib/i18n/translations/<id>.json. Run after changing en.json:
 //
-//   node scripts/translate-ui.mjs            # only languages that are missing or out of date
+//   node scripts/translate-ui.mjs            # only new / missing text
 //   node scripts/translate-ui.mjs hi ta      # only these languages
 //   node scripts/translate-ui.mjs --force    # redo everything
+//   node scripts/translate-ui.mjs --gemini   # use Google instead of Sarvam
 //
-// Needs GEMINI_API_KEY in .env.local or the environment.
+// Uses Sarvam Translate when SARVAM_API_KEY is set (recommended: built for Indian languages,
+// covers all 22), otherwise Google Gemini. Keys are read from .env.local or the environment.
 
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -54,16 +56,115 @@ const SCRIPT = {
   mni: /[ꯀ-꯿]/, sat: /[᱐-᱿]/,
 };
 
-function loadKey() {
-  if (process.env.GEMINI_API_KEY) return process.env.GEMINI_API_KEY.trim();
-  const env = readFileSync(join(root, ".env.local"), "utf8");
-  const m = env.match(/^GEMINI_API_KEY=(.+)$/m);
-  if (!m) throw new Error("GEMINI_API_KEY not found");
-  return m[1].trim();
+function loadEnv(name) {
+  if (process.env[name]?.trim()) return process.env[name].trim();
+  try {
+    const env = readFileSync(join(root, ".env.local"), "utf8");
+    const m = env.match(new RegExp(`^${name}=(.+)$`, "m"));
+    return m ? m[1].trim() : null;
+  } catch {
+    return null;
+  }
 }
-const KEY = loadKey();
+const SARVAM_KEY = loadEnv("SARVAM_API_KEY");
+const USE_GEMINI = process.argv.includes("--gemini") || !SARVAM_KEY;
+const KEY = USE_GEMINI ? loadEnv("GEMINI_API_KEY") : null;
+if (USE_GEMINI && !KEY) throw new Error("Set SARVAM_API_KEY (recommended) or GEMINI_API_KEY in .env.local");
+console.log(`Translator: ${USE_GEMINI ? "Google Gemini" : "Sarvam Translate"}`);
 const MODELS = ["gemini-4-hydrogen", "gemini-3.5-flash-lite"];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/* ---------------- Sarvam Translate ---------------- */
+
+// mayura:v1 writes in everyday spoken style for these languages; the rest use sarvam-translate:v1 (formal only).
+const MAYURA = new Set(["bn", "gu", "hi", "kn", "ml", "mr", "or", "pa", "ta", "te"]);
+const sarvamCode = (id) => (id === "or" ? "od-IN" : `${id}-IN`);
+// Placeholders and the app name are swapped for numbers (which Sarvam keeps as 0-9) and restored after.
+const MARKS = [
+  ["{n}", "70011"],
+  ["{name}", "70022"],
+  ["{code}", "70033"],
+  ["NyAiSaathi", "70044"],
+];
+const protect = (s) => MARKS.reduce((o, [k, v]) => o.split(k).join(v), s);
+const unprotect = (s) => MARKS.reduce((o, [k, v]) => o.split(v).join(k), s);
+
+function splitSentences(text, max) {
+  if (text.length <= max) return [text];
+  const sentences = text.match(/[^.!?]+[.!?]*\s*/g) ?? [text];
+  const out = [];
+  let cur = "";
+  for (const s of sentences) {
+    if ((cur + s).length > max && cur) {
+      out.push(cur.trim());
+      cur = "";
+    }
+    cur += s;
+  }
+  if (cur.trim()) out.push(cur.trim());
+  return out;
+}
+
+async function sarvamOne(input, id) {
+  const mayura = MAYURA.has(id);
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch("https://api.sarvam.ai/translate", {
+      method: "POST",
+      headers: { "api-subscription-key": SARVAM_KEY, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        input,
+        source_language_code: "en-IN",
+        target_language_code: sarvamCode(id),
+        model: mayura ? "mayura:v1" : "sarvam-translate:v1",
+        mode: mayura ? "modern-colloquial" : "formal",
+        numerals_format: "international",
+      }),
+    });
+    if (res.ok) return ((await res.json()).translated_text ?? "").trim();
+    const body = (await res.text()).slice(0, 200);
+    if ((res.status === 429 || res.status >= 500) && attempt < 4) {
+      await sleep(1500 * (attempt + 1));
+      continue;
+    }
+    throw new Error(`Sarvam ${res.status}: ${body}`);
+  }
+}
+
+async function sarvamText(text, id) {
+  const max = MAYURA.has(id) ? 900 : 1800;
+  const out = [];
+  for (const piece of splitSentences(protect(text), max)) out.push(await sarvamOne(piece, id));
+  return unprotect(out.join(" "));
+}
+
+async function pool(items, n, fn) {
+  const out = new Array(items.length);
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(n, items.length) }, async () => {
+      while (next < items.length) {
+        const i = next++;
+        out[i] = await fn(items[i], i);
+      }
+    }),
+  );
+  return out;
+}
+
+/** Translates the given screen keys (and the rights cards if asked) with Sarvam. */
+async function sarvamPayload(id, keys, withRights) {
+  const values = await pool(keys, 4, (k) => sarvamText(EN.ui[k], id).catch(() => ""));
+  const ui = Object.fromEntries(keys.map((k, i) => [k, values[i]]));
+  let rights = null;
+  if (withRights) {
+    rights = await pool(EN.rights, 3, async (r) => ({
+      id: r.id,
+      title: await sarvamText(r.title, id).catch(() => ""),
+      body: await sarvamText(r.body, id).catch(() => ""),
+    }));
+  }
+  return { ui, rights };
+}
 const sourceHash = createHash("sha256").update(JSON.stringify(EN)).digest("hex").slice(0, 12);
 
 function systemPrompt(aiName) {
@@ -142,6 +243,12 @@ function validate(tr, currentScript) {
 
 const rightsHash = createHash("sha256").update(JSON.stringify(EN.rights)).digest("hex").slice(0, 12);
 
+/** Translates a payload { ui: {key: english}, rights?: [...] } with the chosen translator. */
+async function provide(id, payload) {
+  if (USE_GEMINI) return callGemini(LANGS[id], payload);
+  return sarvamPayload(id, Object.keys(payload.ui ?? {}), Boolean(payload.rights));
+}
+
 async function translate(id, { full }) {
   const aiName = LANGS[id];
   const script = SCRIPT[id] ?? null;
@@ -156,30 +263,38 @@ async function translate(id, { full }) {
     if (!rightsCurrent) tr.rights = null;
     if (missing.length || !rightsCurrent) {
       console.log(`  ${id}: translating ${missing.length} new keys${rightsCurrent ? "" : " + rights"}`);
-      const patch = await callGemini(aiName, {
+      const patch = await provide(id, {
         ui: Object.fromEntries(missing.map((k) => [k, EN.ui[k]])),
         ...(rightsCurrent ? {} : { rights: EN.rights }),
       });
       tr = { ui: { ...tr.ui, ...(patch.ui ?? {}) }, rights: rightsCurrent ? tr.rights : patch.rights };
     }
   } else {
-    tr = await callGemini(aiName, EN);
+    tr = await provide(id, EN);
   }
   for (let round = 0; round < 3; round++) {
     const { bad, rightsOk } = validate(tr, script);
     if (!bad.length && rightsOk) break;
     console.log(`  ${id}: fixing ${bad.length} keys${rightsOk ? "" : " + rights"}`);
-    const patch = await callGemini(aiName, {
+    const patch = await provide(id, {
       ui: Object.fromEntries(bad.map((k) => [k, EN.ui[k]])),
       ...(rightsOk ? {} : { rights: EN.rights }),
     });
     tr = { ui: { ...(tr?.ui ?? {}), ...(patch.ui ?? {}) }, rights: rightsOk ? tr.rights : patch.rights };
+    if (!USE_GEMINI) break; // Sarvam gives the same output each time: one retry is enough
   }
   const { bad, rightsOk } = validate(tr, script);
   // Anything still wrong falls back to English in the app.
   const ui = Object.fromEntries(Object.keys(EN.ui).filter((k) => !bad.includes(k)).map((k) => [k, tr.ui[k].trim()]));
   const rights = rightsOk ? tr.rights.map((r) => ({ id: r.id, title: r.title.trim(), body: r.body.trim() })) : null;
-  writeFileSync(file, JSON.stringify({ source: sourceHash, rightsSource: rightsHash, ui, rights }, null, 1) + "\n");
+  writeFileSync(
+    file,
+    JSON.stringify(
+      { source: sourceHash, rightsSource: rightsHash, translator: USE_GEMINI ? "gemini" : "sarvam", ui, rights },
+      null,
+      1,
+    ) + "\n",
+  );
   return { missing: bad.length, rightsOk };
 }
 

@@ -1,6 +1,6 @@
 import { geminiKey, geminiSpeak, geminiTranscribe } from "./gemini";
 import { LANGUAGES, type Language } from "./languages";
-import { sarvamKey, sarvamSpeak, sarvamTranscribe } from "./sarvam";
+import { sarvamSpeak, sarvamTranscribe, sarvamVoiceEnabled } from "./sarvam";
 
 /**
  * Languages Google lists for its lighter voice model. Every other language is sent to the
@@ -10,7 +10,7 @@ const GEMINI_LITE_TTS = new Set(["as", "bn", "gu", "hi", "kn", "ks", "mai", "ml"
 
 /** Which service reads a language aloud on the server, or null to use the device's voices. */
 export function ttsProvider(lang: Language): "sarvam" | "gemini" | null {
-  if (sarvamKey() && lang.sarvamTts) return "sarvam";
+  if (sarvamVoiceEnabled() && lang.sarvamTts) return "sarvam";
   if (geminiKey()) return "gemini";
   return null;
 }
@@ -20,7 +20,7 @@ export function serverTtsLanguages(): string[] {
 }
 
 export function sttProvider(): "sarvam" | "gemini" | null {
-  if (sarvamKey()) return "sarvam";
+  if (sarvamVoiceEnabled()) return "sarvam";
   if (geminiKey()) return "gemini";
   return null;
 }

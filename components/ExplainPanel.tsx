@@ -14,7 +14,7 @@ import AskPanel from "./AskPanel";
 
 type Status =
   | { kind: "idle" }
-  | { kind: "working"; stage: "uploading" | "reading" | "writing"; chars: number }
+  | { kind: "working"; stage: "uploading" | "reading" | "writing" | "translating"; chars: number }
   | { kind: "error"; message: string };
 
 // Rough size of a typical explanation, used only to move the progress bar.
@@ -131,7 +131,7 @@ export default function ExplainPanel({
           buf = buf.slice(nl + 1);
           if (!line) continue;
           const msg = JSON.parse(line) as
-            | { type: "progress"; stage: "reading" | "writing"; chars: number }
+            | { type: "progress"; stage: "reading" | "writing" | "translating"; chars: number }
             | { type: "ping" }
             | { type: "result"; data: Explanation }
             | { type: "error"; error: string; code?: string };
@@ -198,7 +198,9 @@ export default function ExplainPanel({
         ? 4
         : status.stage === "reading"
           ? 10
-          : Math.min(95, 10 + (status.chars / EXPECTED_CHARS) * 85)
+          : status.stage === "translating"
+            ? 96
+            : Math.min(92, 10 + (status.chars / EXPECTED_CHARS) * 82)
       : 0;
 
   return (

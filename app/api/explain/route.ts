@@ -1,8 +1,9 @@
 import { assertAiConfigured, generateStructured, type AiPart } from "@/lib/ai";
 import { toUserFacing, UserFacingError } from "@/lib/claude";
-import { getLanguage } from "@/lib/languages";
+import { getLanguage, type Language } from "@/lib/languages";
 import { explainSystemPrompt } from "@/lib/prompts";
-import { ExplanationSchema } from "@/lib/schemas";
+import { ExplanationSchema, type Explanation } from "@/lib/schemas";
+import { localizeExplanation, usesSarvamTranslation } from "@/lib/translate";
 import { checkAccess, errorResponse, readJson } from "@/lib/server";
 
 export const runtime = "nodejs";
@@ -21,12 +22,14 @@ type Body = {
 export async function POST(req: Request) {
   let parts: AiPart[];
   let languageName: string;
+  let lang: Language;
   try {
     checkAccess(req);
     assertAiConfigured(); // fail fast if no AI key is set
     const body = await readJson<Body>(req);
-    const lang = getLanguage(body.language);
-    if (!lang) throw new UserFacingError("Please choose a language.");
+    const found = getLanguage(body.language);
+    if (!found) throw new UserFacingError("Please choose a language.");
+    lang = found;
     languageName = lang.aiName;
 
     const files = Array.isArray(body.files) ? body.files : [];
@@ -45,7 +48,6 @@ export async function POST(req: Request) {
       return { kind: "file", mediaType: f.mediaType, data: f.data };
     });
     if (text) parts.push({ kind: "text", text: `<pasted_document>\n${text}\n</pasted_document>` });
-    parts.push({ kind: "text", text: `Explain this document in ${languageName}.` });
   } catch (err) {
     return errorResponse(err);
   }
@@ -60,11 +62,13 @@ export async function POST(req: Request) {
       // Heartbeat while the model is reading the document (before any text arrives).
       const heartbeat = setInterval(() => send({ type: "ping" }), 10_000);
       let last = 0;
-      try {
-        const result = await generateStructured({
+      /** One Google pass: plain English for Sarvam to translate, or directly in the person's language. */
+      const generate = (forTranslation: boolean) => {
+        const target = forTranslation ? "very plain English" : languageName;
+        return generateStructured({
           schema: ExplanationSchema,
-          system: explainSystemPrompt(languageName),
-          input: { parts },
+          system: explainSystemPrompt(target, { forTranslation }),
+          input: { parts: [...parts, { kind: "text", text: `Explain this document in ${target}.` }] },
           effort: "medium",
           maxTokens: 32000,
           signal: req.signal,
@@ -76,6 +80,23 @@ export async function POST(req: Request) {
             }
           },
         });
+      };
+      try {
+        let result: Explanation;
+        if (usesSarvamTranslation(lang)) {
+          const english = await generate(true);
+          send({ type: "progress", stage: "translating", chars: 0 });
+          try {
+            result = await localizeExplanation(english, lang);
+          } catch (err) {
+            // Translator unavailable: fall back to Google writing directly in the language.
+            console.warn("Sarvam translation failed; falling back to Google:", (err as Error).message);
+            last = 0;
+            result = await generate(false);
+          }
+        } else {
+          result = await generate(false);
+        }
         send({ type: "result", data: result });
       } catch (err) {
         const e = toUserFacing(err);

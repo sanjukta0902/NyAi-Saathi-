@@ -3,6 +3,7 @@ import { UserFacingError } from "@/lib/errors";
 import { getLanguage } from "@/lib/languages";
 import { askSystemPrompt } from "@/lib/prompts";
 import { AnswerSchema } from "@/lib/schemas";
+import { localizeAnswer, usesSarvamTranslation } from "@/lib/translate";
 import { checkAccess, errorResponse, readJson } from "@/lib/server";
 
 export const runtime = "nodejs";
@@ -37,14 +38,29 @@ export async function POST(req: Request) {
     while (history.length && history[0].role !== "user") history.shift();
     if (history.length && history[history.length - 1].role === "user") history.pop();
 
-    const answer = await generateStructured({
-      schema: AnswerSchema,
-      system: askSystemPrompt(lang.aiName, context),
-      input: { history, parts: [{ kind: "text", text: question }] },
-      effort: "low",
-      maxTokens: 8000,
-      signal: req.signal,
-    });
+    const generate = (forTranslation: boolean) =>
+      generateStructured({
+        schema: AnswerSchema,
+        system: askSystemPrompt(forTranslation ? "very plain English" : lang.aiName, context, { forTranslation }),
+        input: { history, parts: [{ kind: "text", text: question }] },
+        effort: "low",
+        maxTokens: 8000,
+        signal: req.signal,
+      });
+
+    let answer;
+    if (usesSarvamTranslation(lang)) {
+      // Google answers in plain English; Sarvam translates it into the person's language.
+      const english = await generate(true);
+      try {
+        answer = await localizeAnswer(english, lang);
+      } catch (err) {
+        console.warn("Sarvam translation failed; falling back to Google:", (err as Error).message);
+        answer = await generate(false);
+      }
+    } else {
+      answer = await generate(false);
+    }
     return Response.json(answer, { headers: { "Cache-Control": "no-store" } });
   } catch (err) {
     return errorResponse(err);
