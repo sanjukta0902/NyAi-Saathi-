@@ -79,11 +79,8 @@ export default function App() {
     } catch {
       /* ignore */
     }
-    // Greet the person by voice in their language: many users cannot read.
-    loadDict(l.id).then((d) => {
-      setDict(d);
-      speaker.speak("greeting", [seg(d, "greeting")], l, { restart: true, version: d.version });
-    });
+    // Voice only starts when the person presses a Listen / Play button.
+    loadDict(l.id).then(setDict);
   };
 
   // What the big floating Listen button reads on each screen.
@@ -247,7 +244,7 @@ export default function App() {
               </nav>
 
               {speaker.error && (
-                <div className="alert alert-warn no-print" role="status">
+                <div className="alert alert-warn no-print voice-toast" role="status">
                   {i18n.tr(speaker.error)}{" "}
                   <button className="link-btn" onClick={speaker.clearError}>
                     {t("dismiss")}

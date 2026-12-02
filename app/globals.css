@@ -3043,3 +3043,30 @@ body::after {
     display: none;
   }
 }
+
+/* Voice problems appear just above the floating Listen button, wherever the page is scrolled */
+.voice-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 112px;
+  transform: translateX(-50%);
+  z-index: 60;
+  width: min(560px, calc(100vw - 32px));
+  margin: 0;
+  box-shadow: 0 16px 40px -12px rgb(0 0 0 / 0.45);
+  background: var(--surface) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-left: 5px solid var(--accent);
+  border-radius: 14px;
+  padding: 14px 16px;
+  animation: toast-in 0.25s ease-out both;
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 10px);
+  }
+}

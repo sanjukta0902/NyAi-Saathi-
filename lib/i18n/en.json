@@ -33,6 +33,7 @@
     "loading": "Loading…",
     "listenPage": "Listen to this page",
     "noVoice": "This phone or computer cannot read this language aloud right now. Please try again in a minute, or ask someone to read it to you.",
+    "voiceLimit": "The free online voice has been used up for today, and this phone or computer has no voice for this language. Please ask someone to read it to you, or try again tomorrow. On most Android phones it works without the online voice.",
     "voiceBusy": "The voice is busy right now because many people are using it. Please press Listen again in a minute.",
     "cameraTitle": "Take a photo of the paper",
     "cameraTip": "Hold the phone straight above the paper. Keep the whole page inside the frame, in good light.",

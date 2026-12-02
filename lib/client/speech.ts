@@ -49,6 +49,21 @@ function browserVoiceFor(lang: Language): SpeechSynthesisVoice | null {
   return null;
 }
 
+/**
+ * The device's own voice for exactly this language (not a stand-in from a related language).
+ * Waits briefly because Chrome fills its voice list a moment after the page loads.
+ */
+async function ownDeviceVoice(lang: Language): Promise<SpeechSynthesisVoice | null> {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) return null;
+  if (window.speechSynthesis.getVoices().length === 0) {
+    await new Promise<void>((resolve) => {
+      window.speechSynthesis.addEventListener?.("voiceschanged", () => resolve(), { once: true });
+      setTimeout(resolve, 800);
+    });
+  }
+  return findVoice(window.speechSynthesis.getVoices(), lang.bcp47);
+}
+
 /** `error` is a dictionary key such as "noVoice". */
 export type SpeakerState = { playingId: string | null; loadingId: string | null; error: string | null };
 
@@ -95,7 +110,7 @@ export function useSpeaker(ttsLanguages: string[], dictVersion: string) {
   // Stop any audio when the page unmounts.
   useEffect(() => () => stop(), [stop]);
 
-  const playBrowser = useCallback(async (text: string, lang: Language, id: string, token: number, serverFailed = false) => {
+  const playBrowser = useCallback(async (text: string, lang: Language, id: string, token: number, serverFailed: false | "busy" | "limit" = false) => {
     // Chrome fills its voice list a moment after the page loads; wait briefly for it.
     if (typeof window !== "undefined" && "speechSynthesis" in window && window.speechSynthesis.getVoices().length === 0) {
       await new Promise<void>((resolve) => {
@@ -108,7 +123,7 @@ export function useSpeaker(ttsLanguages: string[], dictVersion: string) {
     const voice = browserVoiceFor(lang);
     if (!voice) {
       // "voiceBusy" when the online voice was tried and is at its limit; otherwise the device simply has no voice.
-      setState({ playingId: null, loadingId: null, error: serverFailed ? "voiceBusy" : "noVoice" });
+      setState({ playingId: null, loadingId: null, error: serverFailed === "limit" ? "voiceLimit" : serverFailed ? "voiceBusy" : "noVoice" });
       return;
     }
     const synth = window.speechSynthesis;
@@ -146,6 +161,18 @@ export function useSpeaker(ttsLanguages: string[], dictVersion: string) {
       const allText = pieces.map((p) => p.text).join(" ");
       if (!allText.trim()) return;
 
+      // The device's own voice first when it has one for this language (most Android phones do
+      // for the main Indian languages): it starts instantly, works offline and has no daily
+      // limit. The online voice (free tier: a few dozen readings a day) is kept for devices
+      // without one.
+      setState({ playingId: null, loadingId: id, error: null });
+      if (await ownDeviceVoice(lang)) {
+        if (tokenRef.current !== token) return;
+        playBrowser(allText, lang, id, token);
+        return;
+      }
+      if (tokenRef.current !== token) return;
+
       if (ttsLanguages.includes(lang.id)) {
         setState({ playingId: null, loadingId: id, error: null });
         const getAudio = (piece: Segment): Promise<string> => {
@@ -162,7 +189,8 @@ export function useSpeaker(ttsLanguages: string[], dictVersion: string) {
             // its own for the language, waiting and trying again beats staying silent.
             const fresh = () =>
               once().catch(async (err) => {
-                const busy = err instanceof ApiError && (err.status === 429 || err.status >= 500);
+                // Only a momentary overload is worth waiting for; "used up for today" (429) is not.
+                const busy = err instanceof ApiError && err.status >= 500;
                 if (!busy || browserVoiceFor(lang)) throw err;
                 for (const wait of [2500, 5000]) {
                   await new Promise((r) => setTimeout(r, wait));
@@ -225,7 +253,7 @@ export function useSpeaker(ttsLanguages: string[], dictVersion: string) {
             lang,
             id,
             token,
-            true,
+            err instanceof ApiError && (err.status === 429 || err.code === "voiceLimit") ? "limit" : "busy",
           );
           return;
         }

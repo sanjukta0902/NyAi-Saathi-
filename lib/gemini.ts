@@ -497,6 +497,7 @@ export async function geminiSpeak(text: string, opts: { preferFull?: boolean } =
   const key = requireKey();
   const preferred = opts.preferFull ? [...new Set([FULL_TTS_MODEL, ...TTS_MODELS])] : TTS_MODELS;
   let res: Response | null = null;
+  let allOutOfQuota = true; // every voice said "limit reached" (free tier: a few per day)
   for (const model of orderByAvailability(preferred)) {
     res = await fetch(`${BASE}/interactions`, {
       method: "POST",
@@ -504,6 +505,7 @@ export async function geminiSpeak(text: string, opts: { preferFull?: boolean } =
       body: JSON.stringify(ttsBody(model, text)),
     });
     if (res.ok) break;
+    if (res.status !== 429) allOutOfQuota = false;
     if (res.status === 429 || res.status === 404) coolDown(model, res.status);
     // Try the next voice on quota, overload, or a request this model doesn't accept.
     if (![400, 404, 429, 500, 503].includes(res.status)) break;
@@ -512,7 +514,9 @@ export async function geminiSpeak(text: string, opts: { preferFull?: boolean } =
   }
   if (!res || !res.ok) {
     const err = await geminiError(res!);
-    err.code = "voiceBusy";
+    // "Used up for today" is different from "busy for a moment": retrying won't help.
+    err.code = allOutOfQuota ? "voiceLimit" : "voiceBusy";
+    if (allOutOfQuota) err.status = 429;
     throw err;
   }
   const audio = findAudio(await res.json());

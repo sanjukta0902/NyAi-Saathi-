@@ -175,8 +175,6 @@ export default function AskPanel({ serverVoice, context }: { serverVoice: boolea
         ...x.filter((y) => y.id !== answerId),
         { id: answerId, role: "assistant", text: final.answer, english: final.answer_english, lang },
       ]);
-      // Read the answer aloud automatically - many users cannot read.
-      speaker.speak(answerId, final.answer, lang);
     } catch (e) {
       const m = (e as Error).message;
       setErr(m === "Failed to fetch" ? "noInternet" : m);

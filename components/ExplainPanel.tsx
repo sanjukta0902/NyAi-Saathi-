@@ -206,7 +206,6 @@ export default function ExplainPanel({
         setFileError(t("addPhotoFirst"));
         setAttention(true);
         setTimeout(() => setAttention(false), 2600);
-        speaker.speak("hint", [{ key: "ui.addPhotoFirst", text: dict.ui.addPhotoFirst }], lang, { restart: true });
       }
     },
   };
