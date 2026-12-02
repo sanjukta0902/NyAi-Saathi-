@@ -2953,3 +2953,93 @@ body::after {
     background: rgb(20 33 61 / 0.6);
   }
 }
+
+/* =====================================================================
+   Animated background with cursor light (components/BackgroundFx.tsx).
+   Replaces the body::before/::after background layers.
+   ===================================================================== */
+body::before,
+body::after {
+  display: none !important;
+}
+:root {
+  --fx-line: rgb(20 33 61 / 0.075);
+  --fx-node: rgb(20 33 61 / 0.18);
+  --fx-gold: rgb(252 163 17 / 0.26);
+  --fx-gold-line: rgb(214 132 0 / 0.55);
+  --fx-navy: rgb(20 33 61 / 0.08);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --fx-line: rgb(255 255 255 / 0.055);
+    --fx-node: rgb(255 255 255 / 0.14);
+    --fx-gold: rgb(252 163 17 / 0.2);
+    --fx-gold-line: rgb(252 163 17 / 0.6);
+    --fx-navy: rgb(40 66 122 / 0.3);
+  }
+}
+.bg-fx {
+  --mx: 30vw;
+  --my: 25vh;
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  overflow: hidden;
+}
+.bg-fx > div {
+  position: absolute;
+  inset: 0;
+}
+/* Diamond lattice with small dots where the lines cross */
+.bg-lattice {
+  --line: var(--fx-line);
+  --node: var(--fx-node);
+  background-image:
+    radial-gradient(circle, var(--node) 1.6px, transparent 2px),
+    repeating-linear-gradient(45deg, var(--line) 0 1px, transparent 1px 34px),
+    repeating-linear-gradient(-45deg, var(--line) 0 1px, transparent 1px 34px);
+  background-size: 48.08px 48.08px, 48.08px 48.08px, 48.08px 48.08px;
+  animation: fx-drift 18s linear infinite;
+}
+.bg-lattice:not(.bg-lattice-lit) {
+  /* calmer behind the main text */
+  -webkit-mask-image: radial-gradient(ellipse 85% 70% at 50% 40%, rgb(0 0 0 / 0.45) 15%, #000 72%);
+  mask-image: radial-gradient(ellipse 85% 70% at 50% 40%, rgb(0 0 0 / 0.45) 15%, #000 72%);
+}
+/* The same lattice in gold, visible only around the light */
+.bg-lattice-lit {
+  --line: var(--fx-gold-line);
+  --node: var(--fx-gold-line);
+  -webkit-mask-image: radial-gradient(220px circle at var(--mx) var(--my), #000 0%, rgb(0 0 0 / 0.4) 45%, transparent 75%);
+  mask-image: radial-gradient(220px circle at var(--mx) var(--my), #000 0%, rgb(0 0 0 / 0.4) 45%, transparent 75%);
+}
+/* Gold ambient light at the cursor, plus a slow navy glow for depth */
+.bg-glow {
+  background:
+    radial-gradient(520px circle at var(--mx) var(--my), var(--fx-gold), transparent 62%),
+    radial-gradient(45% 40% at 85% 85%, var(--fx-navy), transparent 70%);
+}
+.bg-fx:not([data-ready]) .bg-glow,
+.bg-fx:not([data-ready]) .bg-lattice-lit {
+  opacity: 0;
+}
+.bg-glow,
+.bg-lattice-lit {
+  transition: opacity 0.8s ease;
+}
+@keyframes fx-drift {
+  to {
+    background-position: 96.16px 48.08px, 96.16px 48.08px, 96.16px 48.08px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bg-lattice {
+    animation: none;
+  }
+}
+@media print {
+  .bg-fx {
+    display: none;
+  }
+}

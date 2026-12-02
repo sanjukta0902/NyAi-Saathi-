@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, Mulish, Noto_Naskh_Arabic, Noto_Sans_Meetei_Mayek, Noto_Sans_Ol_Chiki, Open_Sans } from "next/font/google";
+import BackgroundFx from "@/components/BackgroundFx";
 import Splash from "@/components/Splash";
 import "./globals.css";
 
@@ -40,6 +41,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="hi" suppressHydrationWarning className={`${openSans.variable} ${inter.variable} ${mulish.variable} ${olChiki.variable} ${meitei.variable} ${naskh.variable}`}>
       <body>
+        <BackgroundFx />
         <Splash />
         {children}
       </body>
