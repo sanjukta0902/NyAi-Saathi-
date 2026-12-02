@@ -8,7 +8,7 @@ import { errorResponse, readJson } from "@/lib/server";
 import { guard } from "@/lib/security";
 
 export const runtime = "nodejs";
-export const maxDuration = 120;
+export const maxDuration = 300;
 
 type Body = {
   language?: string;

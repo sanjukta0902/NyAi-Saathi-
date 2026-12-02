@@ -39,9 +39,21 @@ function orderByAvailability(models: string[]): string[] {
   return [...ready, ...cooling];
 }
 
+/** A model that hasn't started answering within this time is given up on (it is usually stuck). */
+const CONNECT_TIMEOUT_MS = 30_000;
+/** Mid-answer, a model silent for this long is treated as stalled. */
+export const STALL_TIMEOUT_MS = 25_000;
+
+type Posted = {
+  res: Response;
+  model: string;
+  /** Aborts this one request (used when its streamed answer stalls). */
+  abort: () => void;
+};
+
 /**
- * POSTs to a model endpoint, retrying briefly when Google reports the model is
- * overloaded (500/503) and moving to the next model on overload or quota (429).
+ * POSTs to a model endpoint, retrying briefly when Google reports the model is overloaded
+ * (500/503), moving to the next model on overload, quota (429) or no response in time.
  */
 async function postWithFallback(
   url: (model: string) => string,
@@ -49,25 +61,44 @@ async function postWithFallback(
   key: string,
   signal?: AbortSignal,
   models: string[] = MODELS,
-): Promise<Response> {
-  let last: Response | null = null;
+): Promise<Posted> {
+  let last: Posted | null = null;
   for (const model of orderByAvailability(models)) {
     for (let attempt = 0; attempt < 2; attempt++) {
+      if (signal?.aborted) throw new UserFacingError("Request cancelled.", 499);
+      // One controller per attempt: cancelled by the caller's signal, by the connect timeout,
+      // or later by the caller if the streamed answer stalls.
+      const ctrl = new AbortController();
+      const onOuterAbort = () => ctrl.abort();
+      signal?.addEventListener("abort", onOuterAbort, { once: true });
+      let timedOut = false;
+      const timer = setTimeout(() => {
+        timedOut = true;
+        ctrl.abort();
+      }, CONNECT_TIMEOUT_MS);
       let res: Response;
       try {
         res = await fetch(url(model), {
           method: "POST",
           headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
           body: JSON.stringify(body),
-          signal,
+          signal: ctrl.signal,
         });
       } catch (err) {
-        if ((err as Error).name === "AbortError") throw new UserFacingError("Request cancelled.", 499);
+        clearTimeout(timer);
+        if (signal?.aborted) throw new UserFacingError("Request cancelled.", 499);
+        if (timedOut) {
+          console.warn(`Gemini ${model} did not respond in ${CONNECT_TIMEOUT_MS / 1000}s; trying next model`);
+          coolDown(model, 503);
+          break; // next model
+        }
         if (attempt === 0) continue;
         throw new UserFacingError("Could not reach the AI service. Please try again.", 502, "errAiBusy");
       }
-      if (res.ok) return res;
-      last = res;
+      clearTimeout(timer);
+      const posted: Posted = { res, model, abort: () => ctrl.abort() };
+      if (res.ok) return posted;
+      last = posted;
       if (res.status === 500 || res.status === 503) {
         console.warn(`Gemini ${model} busy (${res.status}), attempt ${attempt + 1}`);
         if (attempt === 0) {
@@ -75,6 +106,7 @@ async function postWithFallback(
           await sleep(1500);
           continue;
         }
+        coolDown(model, 503);
         break; // next model
       }
       if (res.status === 429 || res.status === 404) {
@@ -83,10 +115,11 @@ async function postWithFallback(
         await res.body?.cancel();
         break; // next model (separate quota, or model not offered)
       }
-      return res; // other errors won't be fixed by another model
+      return posted; // other errors won't be fixed by another model
     }
   }
-  return last!;
+  if (!last) throw new UserFacingError("The free AI service is very busy right now. Please try again in a minute.", 503, "errAiBusy");
+  return last;
 }
 
 /** Parses model JSON, tolerating code fences or stray text around the object. */
@@ -225,8 +258,8 @@ async function streamOnce(
   onProgress: ((chars: number) => void) | undefined,
   signal: AbortSignal | undefined,
 ): Promise<StreamResult> {
-  const res = await postWithFallback(
-    (model) => `${BASE}/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`,
+  const { res, model, abort } = await postWithFallback(
+    (m) => `${BASE}/models/${encodeURIComponent(m)}:streamGenerateContent?alt=sse`,
     body,
     key,
     signal,
@@ -235,6 +268,18 @@ async function streamOnce(
 
   // Parse server-sent events: lines of "data: {json}".
   const reader = res.body.getReader();
+  // If the model goes silent mid-answer, abort it so the caller can retry on another model
+  // instead of hanging until the server's time limit.
+  let stalled = false;
+  let stallTimer: ReturnType<typeof setTimeout> | undefined;
+  const armStall = () => {
+    clearTimeout(stallTimer);
+    stallTimer = setTimeout(() => {
+      stalled = true;
+      abort();
+    }, STALL_TIMEOUT_MS);
+  };
+  armStall();
   const decoder = new TextDecoder();
   let buf = "";
   let text = "";
@@ -263,6 +308,7 @@ async function streamOnce(
   try {
     for (;;) {
       const { value, done } = await reader.read();
+      armStall();
       buf += decoder.decode(value ?? new Uint8Array(), { stream: !done });
       let nl: number;
       while ((nl = buf.indexOf("\n")) >= 0) {
@@ -272,11 +318,18 @@ async function streamOnce(
       if (done) break;
     }
   } catch (err) {
-    if ((err as Error).name === "AbortError") throw new UserFacingError("Request cancelled.", 499);
+    clearTimeout(stallTimer);
+    if (stalled) {
+      console.warn(`Gemini ${model} stalled for ${STALL_TIMEOUT_MS / 1000}s; retrying on another model`);
+      coolDown(model, 503);
+      return { text, finishReason: "", blockReason }; // treated as cut off: the caller retries
+    }
+    if (signal?.aborted) throw new UserFacingError("Request cancelled.", 499);
     // Connection dropped mid-reply: report it as cut off so the caller retries.
     console.warn("Gemini stream dropped:", (err as Error).message);
     return { text, finishReason: "", blockReason };
   }
+  clearTimeout(stallTimer);
   handle(buf.trim());
   return { text, finishReason, blockReason };
 }
@@ -316,7 +369,7 @@ function finishStructured<S extends z.ZodType>(schema: S, out: StreamResult): z.
 /** Plain text generation (used for transcription). */
 export async function geminiTranscribe(audioBase64: string, mimeType: string, languageName: string | null): Promise<string> {
   const key = requireKey();
-  const res = await postWithFallback(
+  const { res } = await postWithFallback(
     (model) => `${BASE}/models/${encodeURIComponent(model)}:generateContent`,
     {
       systemInstruction: {

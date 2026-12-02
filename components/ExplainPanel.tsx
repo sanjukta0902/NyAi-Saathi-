@@ -127,7 +127,12 @@ export default function ExplainPanel({
       if (!res.ok || !res.body) {
         const j = (await res.json().catch(() => null)) as { error?: string; code?: string } | null;
         throw new Error(
-          j?.code ?? j?.error ?? (res.status === 413 ? "uploadTooLarge" : t("serverErrorCode", { code: res.status })),
+          j?.code ??
+            (res.status === 413
+              ? "uploadTooLarge"
+              : res.status >= 502 && res.status <= 504
+                ? "errAiBusy"
+                : (j?.error ?? t("serverErrorCode", { code: res.status }))),
         );
       }
       const reader = res.body.getReader();

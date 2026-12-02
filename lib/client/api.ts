@@ -91,7 +91,9 @@ export async function apiJson<T>(url: string, init: RequestInit = {}): Promise<T
   }
   if (!res.ok) {
     const b = body as { error?: string; fallback?: boolean; code?: string } | null;
-    throw new ApiError(b?.error ?? `Request failed (${res.status}).`, res.status, Boolean(b?.fallback), b?.code ?? "errAiGeneric");
+    // 502/503/504 without our own error body = the server ran out of time or the AI is overloaded.
+    const fallbackCode = res.status >= 502 && res.status <= 504 ? "errAiBusy" : "errAiGeneric";
+    throw new ApiError(b?.error ?? `Request failed (${res.status}).`, res.status, Boolean(b?.fallback), b?.code ?? fallbackCode);
   }
   return body as T;
 }
