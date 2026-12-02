@@ -2223,3 +2223,88 @@ main.wrap.main {
     color: #fff;
   }
 }
+
+/* =====================================================================
+   Animated background: a faint maroon dot grid drifting slowly, plus two
+   soft maroon glows. Sits behind everything; off for reduced motion and print.
+   ===================================================================== */
+:root {
+  --pattern-dot: rgb(166 35 58 / 0.24);
+  --pattern-glow: rgb(166 35 58 / 0.1);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --pattern-dot: rgb(242 157 171 / 0.16);
+    --pattern-glow: rgb(226 90 110 / 0.12);
+  }
+}
+html {
+  background: var(--bg);
+}
+body {
+  background: transparent;
+  position: relative;
+}
+/* Let the pattern show through the header area */
+.hero-wrap {
+  background: transparent;
+}
+body::before,
+body::after {
+  content: "";
+  position: fixed;
+  pointer-events: none;
+  z-index: -1;
+}
+/* Dot grid, larger than the screen so it can drift without showing an edge */
+body::before {
+  inset: -120px;
+  background-image: radial-gradient(var(--pattern-dot) 1.8px, transparent 2.1px);
+  background-size: 28px 28px;
+  /* fade the grid out towards the middle of the page so text stays clean */
+  -webkit-mask-image: radial-gradient(ellipse 80% 65% at 50% 40%, rgb(0 0 0 / 0.25) 10%, #000 65%);
+  mask-image: radial-gradient(ellipse 80% 65% at 50% 40%, rgb(0 0 0 / 0.25) 10%, #000 65%);
+  animation: pattern-drift 40s linear infinite;
+}
+/* Two soft glows that float slowly */
+body::after {
+  inset: 0;
+  background:
+    radial-gradient(420px 420px at 12% 18%, var(--pattern-glow), transparent 70%),
+    radial-gradient(520px 520px at 90% 80%, var(--pattern-glow), transparent 70%);
+  animation: pattern-glow 22s ease-in-out infinite alternate;
+}
+@keyframes pattern-drift {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(56px, 56px, 0); /* two grid cells: loops seamlessly */
+  }
+}
+@keyframes pattern-glow {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.85;
+  }
+  50% {
+    transform: translate3d(3%, -2%, 0) scale(1.06);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(-2%, 3%, 0) scale(0.98);
+    opacity: 0.8;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  body::before,
+  body::after {
+    animation: none !important;
+  }
+}
+@media print {
+  body::before,
+  body::after {
+    display: none;
+  }
+}
