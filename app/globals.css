@@ -2308,3 +2308,149 @@ body::after {
     display: none;
   }
 }
+
+/* =====================================================================
+   Glass ("glassmorphism"): see-through panels that blur the animated
+   background, with a fine bright edge. Text-heavy panels stay more solid.
+   ===================================================================== */
+:root {
+  --glass: rgb(255 255 255 / 0.55);
+  --glass-strong: rgb(255 255 255 / 0.82);
+  --glass-tint: rgb(244 244 245 / 0.5);
+  --glass-edge: rgb(255 255 255 / 0.75);
+  --glass-line: rgb(24 24 27 / 0.08);
+  --glass-shadow: 0 10px 34px -14px rgb(60 20 30 / 0.22), inset 0 1px 0 rgb(255 255 255 / 0.85);
+  --glass-dark: rgb(32 32 37 / 0.86);
+  --glass-dark-edge: rgb(255 255 255 / 0.12);
+  --glass-maroon: rgb(166 35 58 / 0.85);
+  --pattern-glow: rgb(166 35 58 / 0.16);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --glass: rgb(30 30 35 / 0.55);
+    --glass-strong: rgb(30 30 35 / 0.85);
+    --glass-tint: rgb(40 40 46 / 0.5);
+    --glass-edge: rgb(255 255 255 / 0.1);
+    --glass-line: rgb(255 255 255 / 0.08);
+    --glass-shadow: 0 10px 34px -14px rgb(0 0 0 / 0.6), inset 0 1px 0 rgb(255 255 255 / 0.06);
+    --glass-dark: rgb(58 58 65 / 0.6);
+    --pattern-glow: rgb(226 90 110 / 0.18);
+  }
+}
+
+/* A third glow in the middle so the glass has colour to blur behind the main panels */
+body::after {
+  background:
+    radial-gradient(420px 420px at 12% 18%, var(--pattern-glow), transparent 70%),
+    radial-gradient(460px 380px at 70% 45%, var(--pattern-glow), transparent 70%),
+    radial-gradient(520px 520px at 90% 85%, var(--pattern-glow), transparent 70%);
+}
+
+/* Light frosted panels */
+.card,
+.tabs,
+.footer-cta {
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(16px) saturate(170%);
+  backdrop-filter: blur(16px) saturate(170%);
+  border: 1px solid var(--glass-edge);
+  outline: 1px solid var(--glass-line);
+  outline-offset: -1px;
+  box-shadow: var(--glass-shadow);
+}
+.lang-section {
+  background: var(--glass-tint);
+  border: 1px solid var(--glass-edge);
+}
+/* Long reading stays on stronger glass */
+.result,
+.prose {
+  background: var(--glass-strong);
+}
+.tab.active,
+.voice-card,
+.list-item,
+.term,
+.chip,
+.key-points .key-point {
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+.tab.active {
+  background: rgb(255 255 255 / 0.7);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 2px 8px -4px rgb(0 0 0 / 0.15);
+}
+.voice-card {
+  background: rgb(255 255 255 / 0.5);
+  border: 1px solid var(--glass-edge);
+}
+.dropzone {
+  background: rgb(255 255 255 / 0.35);
+}
+.dropzone .btn-big,
+.btn:not(.btn-primary):not(.btn-accent):not(.mic.is-recording) {
+  background: rgb(255 255 255 / 0.6);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+.input {
+  background: rgb(255 255 255 / 0.7);
+}
+
+/* Dark frosted chips and top buttons; selected language in maroon glass */
+.lang-btn,
+.hero-step {
+  background: var(--glass-dark);
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
+  backdrop-filter: blur(12px) saturate(160%);
+  border: 1px solid var(--glass-dark-edge);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12), 0 6px 18px -10px rgb(0 0 0 / 0.45);
+}
+.lang-btn:hover,
+.hero-step:hover {
+  background: rgb(22 22 26 / 0.92);
+  border-color: rgb(255 255 255 / 0.22);
+}
+.lang-btn.active,
+.hero-step.is-playing {
+  background: var(--glass-maroon);
+  border-color: rgb(255 255 255 / 0.25);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25), 0 8px 22px -10px rgb(166 35 58 / 0.7);
+}
+.helpline,
+.hero-kicker {
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+.helpline {
+  background: rgb(255 255 255 / 0.55);
+}
+
+/* Floating Listen button: maroon glass */
+.page-voice {
+  background: var(--glass-maroon);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgb(255 255 255 / 0.3);
+}
+
+/* Browsers without blur: fall back to solid surfaces so text stays readable */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .card,
+  .tabs,
+  .footer-cta,
+  .result,
+  .prose {
+    background: var(--surface);
+  }
+  .lang-section {
+    background: var(--surface-2);
+  }
+  .lang-btn,
+  .hero-step {
+    background: var(--brand);
+  }
+  .lang-btn.active {
+    background: var(--accent);
+  }
+}
