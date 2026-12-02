@@ -69,7 +69,8 @@ export async function POST(req: Request) {
           maxTokens: 32000,
           signal: req.signal,
           onProgress: (chars) => {
-            if (chars - last >= 400) {
+            if (chars < last) last = 0; // the model restarted after a dropped reply
+            if (chars - last >= 400 || chars === 0) {
               last = chars;
               send({ type: "progress", stage: "writing", chars });
             }

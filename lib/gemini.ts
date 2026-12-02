@@ -158,19 +158,43 @@ export async function geminiGenerateStructured<S extends z.ZodType>(opts: {
     },
   ];
 
+  const body = {
+    systemInstruction: { parts: [{ text: opts.system }] },
+    contents,
+    generationConfig: {
+      responseMimeType: "application/json",
+      responseJsonSchema: toGeminiSchema(opts.schema),
+      maxOutputTokens: opts.maxTokens ?? 32000,
+    },
+  };
+
+  // When Google is overloaded, a streamed reply sometimes stops halfway with no finish
+  // reason. That is transient, so start the whole request again (at most twice more).
+  for (let attempt = 1; ; attempt++) {
+    const out = await streamOnce(body, key, opts.onProgress, opts.signal);
+    const cutOff = out.finishReason === "" && !out.blockReason;
+    if (cutOff && attempt < 3) {
+      console.warn(`Gemini reply cut off after ${out.text.length} chars (attempt ${attempt}); retrying`);
+      opts.onProgress?.(0);
+      continue;
+    }
+    return finishStructured(opts.schema, out);
+  }
+}
+
+type StreamResult = { text: string; finishReason: string; blockReason: string };
+
+async function streamOnce(
+  body: unknown,
+  key: string,
+  onProgress: ((chars: number) => void) | undefined,
+  signal: AbortSignal | undefined,
+): Promise<StreamResult> {
   const res = await postWithFallback(
     (model) => `${BASE}/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`,
-    {
-      systemInstruction: { parts: [{ text: opts.system }] },
-      contents,
-      generationConfig: {
-        responseMimeType: "application/json",
-        responseJsonSchema: toGeminiSchema(opts.schema),
-        maxOutputTokens: opts.maxTokens ?? 32000,
-      },
-    },
+    body,
     key,
-    opts.signal,
+    signal,
   );
   if (!res.ok || !res.body) throw await geminiError(res);
 
@@ -197,22 +221,33 @@ export async function geminiGenerateStructured<S extends z.ZodType>(opts: {
     for (const part of cand?.content?.parts ?? []) {
       if (part.text && !part.thought) {
         text += part.text;
-        opts.onProgress?.(text.length);
+        onProgress?.(text.length);
       }
     }
   };
-  for (;;) {
-    const { value, done } = await reader.read();
-    buf += decoder.decode(value ?? new Uint8Array(), { stream: !done });
-    let nl: number;
-    while ((nl = buf.indexOf("\n")) >= 0) {
-      handle(buf.slice(0, nl).trim());
-      buf = buf.slice(nl + 1);
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      buf += decoder.decode(value ?? new Uint8Array(), { stream: !done });
+      let nl: number;
+      while ((nl = buf.indexOf("\n")) >= 0) {
+        handle(buf.slice(0, nl).trim());
+        buf = buf.slice(nl + 1);
+      }
+      if (done) break;
     }
-    if (done) break;
+  } catch (err) {
+    if ((err as Error).name === "AbortError") throw new UserFacingError("Request cancelled.", 499);
+    // Connection dropped mid-reply: report it as cut off so the caller retries.
+    console.warn("Gemini stream dropped:", (err as Error).message);
+    return { text, finishReason: "", blockReason };
   }
   handle(buf.trim());
+  return { text, finishReason, blockReason };
+}
 
+function finishStructured<S extends z.ZodType>(schema: S, out: StreamResult): z.infer<S> {
+  const { text, finishReason, blockReason } = out;
   if (blockReason || ["SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII"].includes(finishReason)) {
     throw new UserFacingError("The AI declined to process this content. Please try a different photo or text.", 422);
   }
@@ -227,9 +262,14 @@ export async function geminiGenerateStructured<S extends z.ZodType>(opts: {
     console.error(
       `Gemini returned non-JSON (finish=${finishReason}, len=${text.length}): START>>${text.slice(0, 300)}<< END>>${text.slice(-300)}<<`,
     );
-    throw new UserFacingError("The AI returned an unexpected response. Please try again.", 502);
+    throw new UserFacingError(
+      finishReason === ""
+        ? "The free AI service is overloaded and stopped mid-answer. Please try again in a minute."
+        : "The AI returned an unexpected response. Please try again.",
+      502,
+    );
   }
-  const parsed = opts.schema.safeParse(json);
+  const parsed = schema.safeParse(json);
   if (!parsed.success) {
     console.error("Gemini schema mismatch", parsed.error.issues.slice(0, 5));
     throw new UserFacingError("The AI returned an incomplete response. Please try again.", 502);
