@@ -9,16 +9,44 @@ import { ApiError, apiJson, authHeaders } from "./api";
 /* Read aloud                                                          */
 /* ------------------------------------------------------------------ */
 
+/**
+ * When the device has no voice for a language, a related language written in the same script
+ * is understandable when read aloud (e.g. Maithili text in a Hindi voice).
+ * Meitei Mayek and Ol Chiki have no stand-in.
+ */
+const NEAR_VOICE: Record<string, string[]> = {
+  mai: ["hi"],
+  doi: ["hi"],
+  brx: ["hi"],
+  sa: ["hi"],
+  ne: ["hi"],
+  kok: ["mr", "hi"],
+  as: ["bn"],
+  ks: ["ur"],
+  sd: ["ur"],
+};
+
+function findVoice(voices: SpeechSynthesisVoice[], tag: string): SpeechSynthesisVoice | null {
+  const base = tag.split("-")[0].toLowerCase();
+  const norm = (v: SpeechSynthesisVoice) => v.lang.toLowerCase().replace("_", "-");
+  return (
+    voices.find((v) => norm(v) === tag.toLowerCase()) ??
+    voices.find((v) => norm(v).startsWith(base + "-")) ??
+    voices.find((v) => norm(v) === base) ??
+    null
+  );
+}
+
 function browserVoiceFor(lang: Language): SpeechSynthesisVoice | null {
   if (typeof window === "undefined" || !("speechSynthesis" in window)) return null;
   const voices = window.speechSynthesis.getVoices();
-  const base = lang.bcp47.split("-")[0].toLowerCase();
-  return (
-    voices.find((v) => v.lang.toLowerCase() === lang.bcp47.toLowerCase()) ??
-    voices.find((v) => v.lang.toLowerCase().replace("_", "-").startsWith(base + "-")) ??
-    voices.find((v) => v.lang.toLowerCase() === base) ??
-    null
-  );
+  const own = findVoice(voices, lang.bcp47);
+  if (own) return own;
+  for (const near of NEAR_VOICE[lang.id] ?? []) {
+    const v = findVoice(voices, `${near}-IN`);
+    if (v) return v;
+  }
+  return null;
 }
 
 /** `error` is a dictionary key such as "noVoice". */
@@ -60,10 +88,20 @@ export function useSpeaker(ttsLanguages: string[], dictVersion: string) {
 
   useEffect(() => stop, [stop]);
 
-  const playBrowser = useCallback((text: string, lang: Language, id: string, token: number) => {
+  const playBrowser = useCallback(async (text: string, lang: Language, id: string, token: number, serverFailed = false) => {
+    // Chrome fills its voice list a moment after the page loads; wait briefly for it.
+    if (typeof window !== "undefined" && "speechSynthesis" in window && window.speechSynthesis.getVoices().length === 0) {
+      await new Promise<void>((resolve) => {
+        const done = () => resolve();
+        window.speechSynthesis.addEventListener?.("voiceschanged", done, { once: true });
+        setTimeout(done, 1200);
+      });
+      if (tokenRef.current !== token) return;
+    }
     const voice = browserVoiceFor(lang);
     if (!voice) {
-      setState({ playingId: null, loadingId: null, error: "noVoice" });
+      // "voiceBusy" when the online voice was tried and is at its limit; otherwise the device simply has no voice.
+      setState({ playingId: null, loadingId: null, error: serverFailed ? "voiceBusy" : "noVoice" });
       return;
     }
     const synth = window.speechSynthesis;
@@ -158,6 +196,7 @@ export function useSpeaker(ttsLanguages: string[], dictVersion: string) {
             lang,
             id,
             token,
+            true,
           );
           return;
         }

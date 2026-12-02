@@ -10,7 +10,8 @@ export function checkAccess(req: Request): void {
 
 export function errorResponse(err: unknown): Response {
   const e = toUserFacing(err);
-  return Response.json({ error: e.message }, { status: e.status });
+  // `code` lets the page show the message in the user's own language.
+  return Response.json({ error: e.message, code: e.code ?? "errAiGeneric" }, { status: e.status });
 }
 
 export async function readJson<T>(req: Request): Promise<T> {

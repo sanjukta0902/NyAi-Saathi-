@@ -108,18 +108,19 @@ export function toUserFacing(err: unknown): UserFacingError {
     return new UserFacingError("The server's Anthropic API key is invalid. Check ANTHROPIC_API_KEY.", 500);
   }
   if (err instanceof Anthropic.RateLimitError) {
-    return new UserFacingError("Too many requests right now. Please wait a minute and try again.", 429);
+    return new UserFacingError("Too many requests right now. Please wait a minute and try again.", 429, "errAiBusy");
   }
   if (err instanceof Anthropic.BadRequestError) {
     console.error("Anthropic bad request:", err.message);
     return new UserFacingError(
       "The document could not be processed. Make sure it is a clear photo (JPG/PNG) or a PDF under 3 MB.",
       400,
+      "errDocUnreadable",
     );
   }
   if (err instanceof Anthropic.APIError) {
     console.error("Anthropic API error:", err.status, err.message);
-    return new UserFacingError("The AI service is having trouble. Please try again in a moment.", 502);
+    return new UserFacingError("The AI service is having trouble. Please try again in a moment.", 502, "errAiBusy");
   }
   if (err instanceof Error && err.name === "AbortError") {
     return new UserFacingError("Request cancelled.", 499);

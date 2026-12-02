@@ -140,10 +140,31 @@ function validate(tr, currentScript) {
   return { bad, rightsOk };
 }
 
-async function translate(id) {
+const rightsHash = createHash("sha256").update(JSON.stringify(EN.rights)).digest("hex").slice(0, 12);
+
+async function translate(id, { full }) {
   const aiName = LANGS[id];
   const script = SCRIPT[id] ?? null;
-  let tr = await callGemini(aiName, EN);
+  const file = join(OUT, `${id}.json`);
+  const existing = !full && existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : null;
+  let tr;
+  if (existing?.ui) {
+    // Incremental: keep good existing text; translate only new keys (and the rights cards if they changed).
+    tr = { ui: { ...existing.ui }, rights: existing.rights };
+    const missing = Object.keys(EN.ui).filter((k) => !existing.ui[k]);
+    const rightsCurrent = Array.isArray(existing.rights) && (existing.rightsSource ?? rightsHash) === rightsHash;
+    if (!rightsCurrent) tr.rights = null;
+    if (missing.length || !rightsCurrent) {
+      console.log(`  ${id}: translating ${missing.length} new keys${rightsCurrent ? "" : " + rights"}`);
+      const patch = await callGemini(aiName, {
+        ui: Object.fromEntries(missing.map((k) => [k, EN.ui[k]])),
+        ...(rightsCurrent ? {} : { rights: EN.rights }),
+      });
+      tr = { ui: { ...tr.ui, ...(patch.ui ?? {}) }, rights: rightsCurrent ? tr.rights : patch.rights };
+    }
+  } else {
+    tr = await callGemini(aiName, EN);
+  }
   for (let round = 0; round < 3; round++) {
     const { bad, rightsOk } = validate(tr, script);
     if (!bad.length && rightsOk) break;
@@ -158,7 +179,7 @@ async function translate(id) {
   // Anything still wrong falls back to English in the app.
   const ui = Object.fromEntries(Object.keys(EN.ui).filter((k) => !bad.includes(k)).map((k) => [k, tr.ui[k].trim()]));
   const rights = rightsOk ? tr.rights.map((r) => ({ id: r.id, title: r.title.trim(), body: r.body.trim() })) : null;
-  writeFileSync(join(OUT, `${id}.json`), JSON.stringify({ source: sourceHash, ui, rights }, null, 1) + "\n");
+  writeFileSync(file, JSON.stringify({ source: sourceHash, rightsSource: rightsHash, ui, rights }, null, 1) + "\n");
   return { missing: bad.length, rightsOk };
 }
 
@@ -181,7 +202,7 @@ async function worker() {
     const id = todo[next++];
     const t0 = Date.now();
     try {
-      const r = await translate(id);
+      const r = await translate(id, { full: force });
       results[id] = r;
       console.log(`✓ ${id} in ${((Date.now() - t0) / 1000).toFixed(0)}s (missing keys: ${r.missing}, rights: ${r.rightsOk ? "ok" : "MISSING"})`);
     } catch (e) {

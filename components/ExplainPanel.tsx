@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import type { Language } from "@/lib/languages";
 import type { Explanation } from "@/lib/schemas";
 import { authHeaders } from "@/lib/client/api";
 import { MAX_TOTAL_BASE64, prepareFile, type PreparedFile } from "@/lib/client/files";
 import type { Segment } from "@/lib/client/speech";
 import { useI18n } from "./I18n";
+import { useSpeakerContext } from "./Speaker";
 import { CameraIcon, FileIcon, Spinner, UploadIcon, XIcon } from "./icons";
 import ResultView from "./ResultView";
 import AskPanel from "./AskPanel";
@@ -19,15 +20,25 @@ type Status =
 // Rough size of a typical explanation, used only to move the progress bar.
 const EXPECTED_CHARS = 15000;
 
+/** Actions the big buttons at the top of the page can trigger. */
+export type ExplainActions = {
+  takePhoto: () => void;
+  explainOrGuide: () => void;
+};
+
 export default function ExplainPanel({
   serverVoice,
   onResultSpeech,
+  actionsRef,
 }: {
   serverVoice: boolean;
   /** Tells the page what its floating Listen button should read once there is an explanation. */
   onResultSpeech: (segments: Segment[] | null) => void;
+  actionsRef: MutableRefObject<ExplainActions | null>;
 }) {
-  const { t, tr, lang } = useI18n();
+  const { t, tr, lang, dict } = useI18n();
+  const speaker = useSpeakerContext();
+  const [attention, setAttention] = useState(false);
   const [files, setFiles] = useState<PreparedFile[]>([]);
   const [text, setText] = useState("");
   const [showPaste, setShowPaste] = useState(false);
@@ -101,8 +112,10 @@ export default function ExplainPanel({
         signal: ctrl.signal,
       });
       if (!res.ok || !res.body) {
-        const j = (await res.json().catch(() => null)) as { error?: string } | null;
-        throw new Error(j?.error ?? (res.status === 413 ? t("uploadTooLarge") : t("serverErrorCode", { code: res.status })));
+        const j = (await res.json().catch(() => null)) as { error?: string; code?: string } | null;
+        throw new Error(
+          j?.code ?? j?.error ?? (res.status === 413 ? "uploadTooLarge" : t("serverErrorCode", { code: res.status })),
+        );
       }
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
@@ -121,7 +134,7 @@ export default function ExplainPanel({
             | { type: "progress"; stage: "reading" | "writing"; chars: number }
             | { type: "ping" }
             | { type: "result"; data: Explanation }
-            | { type: "error"; error: string };
+            | { type: "error"; error: string; code?: string };
           if (msg.type === "progress") setStatus({ kind: "working", stage: msg.stage, chars: msg.chars });
           else if (msg.type === "result") {
             setResult({ data: msg.data, lang: requestLang });
@@ -130,17 +143,17 @@ export default function ExplainPanel({
               document.getElementById("result")?.scrollIntoView({ behavior: "smooth", block: "start" }),
             );
             return;
-          } else if (msg.type === "error") throw new Error(msg.error);
+          } else if (msg.type === "error") throw new Error(msg.code ?? msg.error);
         }
       }
-      throw new Error(t("connectionClosed"));
+      throw new Error("connectionClosed");
     } catch (e) {
       if ((e as Error).name === "AbortError") {
         setStatus({ kind: "idle" });
         return;
       }
       const m = (e as Error).message;
-      setStatus({ kind: "error", message: m === "Failed to fetch" ? t("noInternet") : m });
+      setStatus({ kind: "error", message: m === "Failed to fetch" ? "noInternet" : m });
     }
   }
 
@@ -154,6 +167,31 @@ export default function ExplainPanel({
   }
 
   const canExplain = !working && !preparing && (files.length > 0 || text.trim().length > 0);
+
+  // Wire up the top-of-page buttons. Runs every render so they always see the current state.
+  actionsRef.current = {
+    takePhoto: () => {
+      document.getElementById("upload-h")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      cameraRef.current?.click(); // must run inside the click to be allowed to open the camera
+    },
+    explainOrGuide: () => {
+      if (canExplain) {
+        document.getElementById("go-h")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        explain();
+      } else if (working) {
+        document.getElementById("go-h")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      } else if (result) {
+        document.getElementById("result")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      } else {
+        // Nothing added yet: show and say what to do first.
+        document.getElementById("upload-h")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        setFileError(t("addPhotoFirst"));
+        setAttention(true);
+        setTimeout(() => setAttention(false), 2600);
+        speaker.speak("hint", [{ key: "ui.addPhotoFirst", text: dict.ui.addPhotoFirst }], lang, { restart: true });
+      }
+    },
+  };
   const pct =
     status.kind === "working"
       ? status.stage === "uploading"
@@ -173,7 +211,7 @@ export default function ExplainPanel({
         <p className="muted">{t("addPaperHint")}</p>
 
         <div
-          className={`dropzone ${dragging ? "is-dragging" : ""}`}
+          className={`dropzone ${dragging ? "is-dragging" : ""} ${attention ? "attention" : ""}`}
           onDragOver={(e) => {
             e.preventDefault();
             if (!working) setDragging(true);

@@ -1,13 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_LANGUAGE_ID, getLanguage, LANGUAGES, type Language } from "@/lib/languages";
 import { EN_DICT, loadDict, type Dict, type UiKey } from "@/lib/i18n";
 import { apiJson, getAccessCode, setAccessCode, type AppConfig } from "@/lib/client/api";
 import { useSpeaker, type Segment } from "@/lib/client/speech";
 import { I18nContext, makeI18n, useI18n } from "./I18n";
 import { PageVoiceButton, SpeakerContext } from "./Speaker";
-import ExplainPanel from "./ExplainPanel";
+import ExplainPanel, { type ExplainActions } from "./ExplainPanel";
 import RightsPanel from "./RightsPanel";
 import HelpPanel, { HELP_KEYS } from "./HelpPanel";
 import {
@@ -20,6 +20,8 @@ import {
   ShieldIcon,
   SparkleIcon,
   SpeakerIcon,
+  Spinner,
+  StopIcon,
 } from "./icons";
 
 const LANG_KEY = "ns-language";
@@ -34,6 +36,7 @@ export default function App() {
   const [dict, setDict] = useState<Dict>(EN_DICT);
   const [tab, setTab] = useState<Tab>("explain");
   const [resultSpeech, setResultSpeech] = useState<Segment[] | null>(null);
+  const explainActions = useRef<ExplainActions | null>(null);
   const ttsLanguages = useMemo(() => config?.ttsLanguages ?? [], [config]);
   const speaker = useSpeaker(ttsLanguages, dict.version);
   const i18n = useMemo(() => makeI18n(lang, dict), [lang, dict]);
@@ -137,22 +140,56 @@ export default function App() {
               <p className="hero-hindi">{t("heroSub")}</p>
               <ol className="hero-steps" aria-label={t("howItWorks")}>
                 <li>
-                  <span className="step-icon">
-                    <CameraIcon size={22} />
-                  </span>
-                  <span>{t("stepPhoto")}</span>
+                  <button
+                    type="button"
+                    className="hero-step"
+                    onClick={() => {
+                      setTab("explain");
+                      explainActions.current?.takePhoto();
+                    }}
+                  >
+                    <span className="step-icon">
+                      <CameraIcon size={22} />
+                    </span>
+                    <span>{t("stepPhoto")}</span>
+                  </button>
                 </li>
                 <li>
-                  <span className="step-icon">
-                    <SparkleIcon size={22} />
-                  </span>
-                  <span>{t("stepExplain")}</span>
+                  <button
+                    type="button"
+                    className="hero-step"
+                    onClick={() => {
+                      setTab("explain");
+                      // Let the Explain screen become visible before scrolling to it.
+                      requestAnimationFrame(() => explainActions.current?.explainOrGuide());
+                    }}
+                  >
+                    <span className="step-icon">
+                      <SparkleIcon size={22} />
+                    </span>
+                    <span>{t("stepExplain")}</span>
+                  </button>
                 </li>
                 <li>
-                  <span className="step-icon">
-                    <SpeakerIcon size={22} />
-                  </span>
-                  <span>{t("stepListen")}</span>
+                  <button
+                    type="button"
+                    className={`hero-step ${speaker.playingId === "page" ? "is-playing" : ""}`}
+                    onClick={() => speaker.speak("page", pageSegments, lang)}
+                    aria-pressed={speaker.playingId === "page"}
+                  >
+                    <span className="step-icon">
+                      {speaker.loadingId === "page" ? (
+                        <Spinner size={22} />
+                      ) : speaker.playingId === "page" ? (
+                        <StopIcon size={22} />
+                      ) : (
+                        <SpeakerIcon size={22} />
+                      )}
+                    </span>
+                    <span>
+                      {speaker.playingId === "page" ? t("stop") : speaker.loadingId === "page" ? t("loading") : t("stepListen")}
+                    </span>
+                  </button>
                 </li>
               </ol>
             </div>
@@ -227,7 +264,11 @@ export default function App() {
               )}
 
               <div hidden={tab !== "explain"}>
-                <ExplainPanel serverVoice={Boolean(config?.serverStt)} onResultSpeech={setResultSpeech} />
+                <ExplainPanel
+                  serverVoice={Boolean(config?.serverStt)}
+                  onResultSpeech={setResultSpeech}
+                  actionsRef={explainActions}
+                />
               </div>
               {tab === "rights" && <RightsPanel />}
               {tab === "help" && <HelpPanel />}

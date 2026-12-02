@@ -33,6 +33,13 @@
     "loading": "Loading…",
     "listenPage": "Listen to this page",
     "noVoice": "This phone or computer cannot read this language aloud right now. Please try again in a minute, or ask someone to read it to you.",
+    "voiceBusy": "The voice is busy right now because many people are using it. Please press Listen again in a minute.",
+    "addPhotoFirst": "First add your paper: press Take photo, or upload a photo or PDF. Then press Explain.",
+    "errAiBusy": "The AI is very busy right now. Please wait a minute and press Explain again.",
+    "errAiGeneric": "Something went wrong. Please try again.",
+    "errDocUnreadable": "This paper could not be read. Take a clear photo in good light, or use a PDF smaller than 3 MB.",
+    "errDocTooLong": "This paper is too long to explain at once. Try fewer pages.",
+    "errAiDeclined": "The AI could not explain this. Please try a different photo, or paste the text.",
     "greeting": "Welcome to NyAiSaathi. I will explain your court papers in your language. Take a photo of your paper and press the Explain button. Press the Listen button at the bottom of the screen at any time to hear the page.",
     "pageExplainIntro": "To understand your court paper, first take a clear photo of each page, or upload a PDF. Then press the Explain button. The explanation will appear below and you can listen to it. You can also ask a question by typing it, or by pressing the microphone button and speaking.",
 

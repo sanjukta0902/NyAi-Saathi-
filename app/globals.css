@@ -1837,6 +1837,62 @@ body {
   }
 }
 
+/* The three top buttons: Take a photo / Get it explained / Listen */
+.hero-steps li {
+  padding: 0;
+  background: none;
+  border: 0;
+}
+.hero-step {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 8px 18px 8px 8px;
+  border-radius: 14px;
+  border: 1px solid rgb(255 255 255 / 0.22);
+  background: rgb(255 255 255 / 0.08);
+  color: #fff;
+  font-weight: 700;
+  font-size: 1rem;
+  cursor: pointer;
+  text-align: start;
+  transition: background 0.15s, border-color 0.15s;
+}
+.hero-step:hover {
+  background: rgb(255 255 255 / 0.16);
+  border-color: rgb(255 255 255 / 0.4);
+}
+.hero-step:active {
+  transform: translateY(1px);
+}
+.hero-step.is-playing {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.hero-step.is-playing .step-icon {
+  background: #fff;
+  color: var(--accent);
+}
+[dir="rtl"] .hero-step {
+  padding: 8px 8px 8px 18px;
+}
+
+/* Upload box asks for attention when "Get it explained" is pressed with nothing added */
+.dropzone.attention {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  animation: nudge 0.5s ease-in-out 3;
+}
+@keyframes nudge {
+  25% {
+    transform: translateX(-4px);
+  }
+  75% {
+    transform: translateX(4px);
+  }
+}
+
 /* Right-to-left languages (Urdu, Kashmiri, Sindhi) */
 [dir="rtl"] .numbered > .list-item {
   padding-left: 14px;

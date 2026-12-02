@@ -6,14 +6,38 @@ const BASE = "https://generativelanguage.googleapis.com/v1beta";
 
 export const GEMINI_MODEL = process.env.GEMINI_MODEL?.trim() || "gemini-4-hydrogen";
 export const GEMINI_TTS_MODEL = process.env.GEMINI_TTS_MODEL?.trim() || "gemini-3.8-flash-lite-tts";
-/** Tried in order when the main model is overloaded or out of free quota. Comma-separated. */
-const GEMINI_FALLBACK_MODELS = (process.env.GEMINI_FALLBACK_MODELS ?? "gemini-3.5-flash-lite")
+/**
+ * Tried in order when the main model is overloaded or out of free quota. Each free model has
+ * its own quota, so a longer chain means far fewer "try again later" messages. Comma-separated.
+ */
+const GEMINI_FALLBACK_MODELS = (
+  process.env.GEMINI_FALLBACK_MODELS ??
+  "gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-2.5-flash-lite"
+)
   .split(",")
   .map((m) => m.trim())
   .filter((m) => m && m !== GEMINI_MODEL);
 const MODELS = [GEMINI_MODEL, ...GEMINI_FALLBACK_MODELS];
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Models that just said "out of quota" (429) or "not available" (404) are skipped for a while,
+ * so users don't wait on them. Per server instance; resets when the instance restarts.
+ */
+const cooldownUntil = new Map<string, number>();
+function coolDown(model: string, status: number) {
+  cooldownUntil.set(model, Date.now() + (status === 404 ? 60 * 60_000 : 60_000));
+}
+/** Models in preferred order, with ones on cooldown moved to the end (still tried as a last resort). */
+function orderByAvailability(models: string[]): string[] {
+  const now = Date.now();
+  const ready = models.filter((m) => (cooldownUntil.get(m) ?? 0) <= now);
+  const cooling = models
+    .filter((m) => (cooldownUntil.get(m) ?? 0) > now)
+    .sort((a, b) => (cooldownUntil.get(a) ?? 0) - (cooldownUntil.get(b) ?? 0));
+  return [...ready, ...cooling];
+}
 
 /**
  * POSTs to a model endpoint, retrying briefly when Google reports the model is
@@ -27,7 +51,7 @@ async function postWithFallback(
   models: string[] = MODELS,
 ): Promise<Response> {
   let last: Response | null = null;
-  for (const model of models) {
+  for (const model of orderByAvailability(models)) {
     for (let attempt = 0; attempt < 2; attempt++) {
       let res: Response;
       try {
@@ -40,7 +64,7 @@ async function postWithFallback(
       } catch (err) {
         if ((err as Error).name === "AbortError") throw new UserFacingError("Request cancelled.", 499);
         if (attempt === 0) continue;
-        throw new UserFacingError("Could not reach the AI service. Please try again.", 502);
+        throw new UserFacingError("Could not reach the AI service. Please try again.", 502, "errAiBusy");
       }
       if (res.ok) return res;
       last = res;
@@ -55,6 +79,8 @@ async function postWithFallback(
       }
       if (res.status === 429 || res.status === 404) {
         console.warn(`Gemini ${model} unavailable (${res.status}); trying next model`);
+        coolDown(model, res.status);
+        await res.body?.cancel();
         break; // next model (separate quota, or model not offered)
       }
       return res; // other errors won't be fixed by another model
@@ -102,30 +128,25 @@ async function geminiError(res: Response): Promise<UserFacingError> {
   }
   console.error("Gemini error", res.status, res.url.replace(/\?.*/, ""), detail);
   if (res.status === 400 && /API key/i.test(detail)) {
-    return new UserFacingError("The server's Gemini API key is invalid. Check GEMINI_API_KEY.", 500);
+    return new UserFacingError("The server's Gemini API key is invalid. Check GEMINI_API_KEY.", 500, "errAiGeneric");
   }
   if (res.status === 401 || res.status === 403) {
-    return new UserFacingError("The server's Gemini API key is invalid or not allowed. Check GEMINI_API_KEY.", 500);
+    return new UserFacingError("The server's Gemini API key is invalid or not allowed. Check GEMINI_API_KEY.", 500, "errAiGeneric");
   }
-  if (res.status === 429) {
-    return new UserFacingError(
-      "The free AI limit has been reached for now. Please wait a minute and try again (or later today).",
-      429,
-    );
+  if (res.status === 429 || res.status === 503 || res.status === 500) {
+    return new UserFacingError("The free AI service is very busy right now. Please try again in a minute.", 503, "errAiBusy");
   }
   if (res.status === 404) {
-    return new UserFacingError(`The AI model "${GEMINI_MODEL}" is not available. Set GEMINI_MODEL to a current model.`, 500);
+    return new UserFacingError(`The AI model is not available. Set GEMINI_MODEL to a current model.`, 500, "errAiGeneric");
   }
   if (res.status === 400) {
     return new UserFacingError(
       "The document could not be processed. Make sure it is a clear photo (JPG/PNG) or a PDF under 3 MB.",
       400,
+      "errDocUnreadable",
     );
   }
-  if (res.status === 503 || res.status === 500) {
-    return new UserFacingError("The free AI service is very busy right now. Please try again in a minute.", 503);
-  }
-  return new UserFacingError("The AI service is having trouble. Please try again in a moment.", 502);
+  return new UserFacingError("The AI service is having trouble. Please try again in a moment.", 502, "errAiGeneric");
 }
 
 type GeminiPart = { text?: string; thought?: boolean; inlineData?: { mimeType?: string; data?: string } };
@@ -178,9 +199,23 @@ export async function geminiGenerateStructured<S extends z.ZodType>(opts: {
       opts.onProgress?.(0);
       continue;
     }
-    return finishStructured(opts.schema, out);
+    try {
+      return finishStructured(opts.schema, out);
+    } catch (err) {
+      // A malformed answer is usually a one-off: ask again (the next try may use another model).
+      if (err instanceof UserFacingError && err.code === RETRYABLE && attempt < 3) {
+        console.warn(`Gemini answer malformed (attempt ${attempt}); retrying`);
+        opts.onProgress?.(0);
+        continue;
+      }
+      if (err instanceof UserFacingError && err.code === RETRYABLE) err.code = "errAiGeneric";
+      throw err;
+    }
   }
 }
+
+/** Internal marker for answers worth asking again. */
+const RETRYABLE = "retryable";
 
 type StreamResult = { text: string; finishReason: string; blockReason: string };
 
@@ -249,10 +284,10 @@ async function streamOnce(
 function finishStructured<S extends z.ZodType>(schema: S, out: StreamResult): z.infer<S> {
   const { text, finishReason, blockReason } = out;
   if (blockReason || ["SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII"].includes(finishReason)) {
-    throw new UserFacingError("The AI declined to process this content. Please try a different photo or text.", 422);
+    throw new UserFacingError("The AI declined to process this content. Please try a different photo or text.", 422, "errAiDeclined");
   }
   if (finishReason === "MAX_TOKENS") {
-    throw new UserFacingError("The document is too long to explain in one go. Try fewer pages at a time.", 413);
+    throw new UserFacingError("The document is too long to explain in one go. Try fewer pages at a time.", 413, "errDocTooLong");
   }
 
   let json: unknown;
@@ -267,12 +302,13 @@ function finishStructured<S extends z.ZodType>(schema: S, out: StreamResult): z.
         ? "The free AI service is overloaded and stopped mid-answer. Please try again in a minute."
         : "The AI returned an unexpected response. Please try again.",
       502,
+      finishReason === "" ? "errAiBusy" : RETRYABLE,
     );
   }
   const parsed = schema.safeParse(json);
   if (!parsed.success) {
     console.error("Gemini schema mismatch", parsed.error.issues.slice(0, 5));
-    throw new UserFacingError("The AI returned an incomplete response. Please try again.", 502);
+    throw new UserFacingError("The AI returned an incomplete response. Please try again.", 502, RETRYABLE);
   }
   return parsed.data;
 }
@@ -316,11 +352,19 @@ export async function geminiTranscribe(audioBase64: string, mimeType: string, la
     .trim();
 }
 
+type FoundAudio = { data: string; mime: string; rate: number };
+
 /** Finds the first base64 audio payload anywhere in an Interactions API response. */
-function findAudio(node: unknown, depth = 0): string | null {
+function findAudio(node: unknown, depth = 0): FoundAudio | null {
   if (!node || typeof node !== "object" || depth > 8) return null;
   const o = node as Record<string, unknown>;
-  if (typeof o.data === "string" && o.data.length > 100) return o.data;
+  if (typeof o.data === "string" && o.data.length > 100) {
+    return {
+      data: o.data,
+      mime: typeof o.mime_type === "string" ? o.mime_type : "audio/wav",
+      rate: typeof o.sample_rate === "number" ? o.sample_rate : 24000,
+    };
+  }
   for (const v of Object.values(o)) {
     const found = Array.isArray(v) ? v.map((x) => findAudio(x, depth + 1)).find(Boolean) : findAudio(v, depth + 1);
     if (found) return found;
@@ -328,44 +372,80 @@ function findAudio(node: unknown, depth = 0): string | null {
   return null;
 }
 
-// The two free voice models have separate quotas; use the second when the first is busy or used up.
-const FULL_TTS_MODEL = "gemini-3.8-flash-tts";
-const TTS_MODELS = [...new Set([GEMINI_TTS_MODEL, FULL_TTS_MODEL])];
+/** Wraps raw 16-bit mono PCM (base64) in a WAV header so every browser can play it. */
+function pcmToWavBase64(pcmB64: string, rate: number): string {
+  const pcm = Buffer.from(pcmB64, "base64");
+  const header = Buffer.alloc(44);
+  header.write("RIFF", 0);
+  header.writeUInt32LE(36 + pcm.length, 4);
+  header.write("WAVE", 8);
+  header.write("fmt ", 12);
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20); // PCM
+  header.writeUInt16LE(1, 22); // mono
+  header.writeUInt32LE(rate, 24);
+  header.writeUInt32LE(rate * 2, 28);
+  header.writeUInt16LE(2, 32);
+  header.writeUInt16LE(16, 34);
+  header.write("data", 36);
+  header.writeUInt32LE(pcm.length, 40);
+  return Buffer.concat([header, pcm]).toString("base64");
+}
 
-/** Text to speech. Returns base64 WAV (24 kHz mono). WAV only accepts the 24 kHz default. */
-export async function geminiSpeak(text: string, opts: { preferFull?: boolean } = {}): Promise<string> {
-  const key = requireKey();
-  const models = opts.preferFull ? [...new Set([FULL_TTS_MODEL, ...TTS_MODELS])] : TTS_MODELS;
-  let res: Response | null = null;
-  for (const model of models) {
-    res = await fetch(`${BASE}/interactions`, {
-      method: "POST",
-      headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model,
-        store: false,
-        input: [
-          {
-            type: "user_input",
-            content: [
-              {
+// Free voice models, each with its own quota. The preview model only returns raw PCM and
+// ignores speaking-style hints, so it gets a simpler request.
+const FULL_TTS_MODEL = "gemini-3.8-flash-tts";
+const PREVIEW_TTS_MODEL = "gemini-3.1-flash-tts-preview";
+const TTS_MODELS = [...new Set([GEMINI_TTS_MODEL, FULL_TTS_MODEL, PREVIEW_TTS_MODEL])];
+
+function ttsBody(model: string, text: string) {
+  const preview = model === PREVIEW_TTS_MODEL;
+  return {
+    model,
+    store: false,
+    input: [
+      {
+        type: "user_input",
+        content: [
+          preview
+            ? { type: "text", text }
+            : {
                 type: "text",
                 text,
                 annotations: [{ type: "speech_metadata", style: "calm, warm and slow, like explaining to an elder" }],
               },
-            ],
-          },
         ],
-        response_format: { type: "audio", mime_type: "audio/wav", sample_rate: 24000 },
-        generation_config: { speech_config: [{ voice: "Kore" }] },
-      }),
+      },
+    ],
+    ...(preview ? {} : { response_format: { type: "audio", mime_type: "audio/wav", sample_rate: 24000 } }),
+    generation_config: { speech_config: [{ voice: "Kore" }] },
+  };
+}
+
+/** Text to speech. Returns base64 WAV (24 kHz mono). */
+export async function geminiSpeak(text: string, opts: { preferFull?: boolean } = {}): Promise<string> {
+  const key = requireKey();
+  const preferred = opts.preferFull ? [...new Set([FULL_TTS_MODEL, ...TTS_MODELS])] : TTS_MODELS;
+  let res: Response | null = null;
+  for (const model of orderByAvailability(preferred)) {
+    res = await fetch(`${BASE}/interactions`, {
+      method: "POST",
+      headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
+      body: JSON.stringify(ttsBody(model, text)),
     });
-    if (res.ok || ![429, 500, 503].includes(res.status)) break;
+    if (res.ok) break;
+    if (res.status === 429 || res.status === 404) coolDown(model, res.status);
+    // Try the next voice on quota, overload, or a request this model doesn't accept.
+    if (![400, 404, 429, 500, 503].includes(res.status)) break;
     console.warn(`Gemini voice ${model} unavailable (${res.status}); trying next`);
     await res.body?.cancel();
   }
-  if (!res || !res.ok) throw await geminiError(res!);
+  if (!res || !res.ok) {
+    const err = await geminiError(res!);
+    err.code = "voiceBusy";
+    throw err;
+  }
   const audio = findAudio(await res.json());
-  if (!audio) throw new UserFacingError("The voice service returned no audio.", 502);
-  return audio;
+  if (!audio) throw new UserFacingError("The voice service returned no audio.", 502, "voiceBusy");
+  return /l16|pcm/i.test(audio.mime) ? pcmToWavBase64(audio.data, audio.rate) : audio.data;
 }

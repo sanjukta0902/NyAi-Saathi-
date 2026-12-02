@@ -49,7 +49,7 @@ export default function AskPanel({ serverVoice, context }: { serverVoice: boolea
       // Read the answer aloud automatically - many users cannot read.
       speaker.speak(id, a.answer, lang);
     } catch (e) {
-      setErr((e as Error).message);
+      setErr((e as { code?: string }).code ?? (e as Error).message);
       setTurns((x) => x.filter((y) => y.id !== userTurn.id));
       setQ(text);
     } finally {

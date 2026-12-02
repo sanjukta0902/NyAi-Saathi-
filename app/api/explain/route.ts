@@ -31,7 +31,7 @@ export async function POST(req: Request) {
 
     const files = Array.isArray(body.files) ? body.files : [];
     const text = typeof body.text === "string" ? body.text.trim() : "";
-    if (files.length === 0 && !text) throw new UserFacingError("Add a photo, a PDF, or paste the text first.");
+    if (files.length === 0 && !text) throw new UserFacingError("Add a photo, a PDF, or paste the text first.", 400, "addPhotoFirst");
     if (files.length > MAX_FILES) throw new UserFacingError(`Please upload at most ${MAX_FILES} pages at a time.`);
     if (text.length > MAX_TEXT) throw new UserFacingError("The pasted text is too long. Paste one document at a time.");
 
@@ -78,7 +78,8 @@ export async function POST(req: Request) {
         });
         send({ type: "result", data: result });
       } catch (err) {
-        send({ type: "error", error: toUserFacing(err).message });
+        const e = toUserFacing(err);
+        send({ type: "error", error: e.message, code: e.code ?? "errAiGeneric" });
       } finally {
         clearInterval(heartbeat);
         controller.close();
