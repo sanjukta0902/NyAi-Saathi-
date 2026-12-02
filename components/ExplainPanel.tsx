@@ -5,7 +5,7 @@ import type { Language } from "@/lib/languages";
 import type { Explanation } from "@/lib/schemas";
 import { authHeaders } from "@/lib/client/api";
 import { MAX_TOTAL_BASE64, prepareFile, type PreparedFile } from "@/lib/client/files";
-import { CameraIcon, FileIcon, Spinner, XIcon } from "./icons";
+import { CameraIcon, FileIcon, Spinner, UploadIcon, XIcon } from "./icons";
 import ResultView from "./ResultView";
 import AskPanel from "./AskPanel";
 
@@ -22,6 +22,7 @@ export default function ExplainPanel({ lang, serverVoice }: { lang: Language; se
   const [text, setText] = useState("");
   const [showPaste, setShowPaste] = useState(false);
   const [preparing, setPreparing] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   const [result, setResult] = useState<{ data: Explanation; lang: Language } | null>(null);
@@ -156,12 +157,33 @@ export default function ExplainPanel({ lang, serverVoice }: { lang: Language; se
   return (
     <div className="stack">
       <section className="card no-print" aria-labelledby="upload-h">
-        <h2 id="upload-h">1. Add the paper</h2>
+        <h2 id="upload-h" className="step-h">
+          <span className="step-num">1</span>
+          <span>
+            Add the paper <small lang="hi">कागज़ जोड़ें</small>
+          </span>
+        </h2>
         <p className="muted">
           Take a clear photo of each page in good light, or upload a PDF. Bail order, bail bond, charge sheet, summons —
           any court or police paper in English.
         </p>
 
+        <div
+          className={`dropzone ${dragging ? "is-dragging" : ""}`}
+          onDragOver={(e) => {
+            e.preventDefault();
+            if (!working) setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragging(false);
+            if (!working) addFiles(e.dataTransfer.files);
+          }}
+        >
+          <div className="drop-hint" aria-hidden>
+            <UploadIcon size={22} /> Drop photos or a PDF here
+          </div>
         <div className="upload-actions">
           <button type="button" className="btn btn-big" onClick={() => cameraRef.current?.click()} disabled={working}>
             <CameraIcon size={26} />
@@ -199,6 +221,7 @@ export default function ExplainPanel({ lang, serverVoice }: { lang: Language; se
               e.target.value = "";
             }}
           />
+        </div>
         </div>
 
         {preparing && (
@@ -252,7 +275,12 @@ export default function ExplainPanel({ lang, serverVoice }: { lang: Language; se
       </section>
 
       <section className="card no-print" aria-labelledby="go-h">
-        <h2 id="go-h">2. Explain in {lang.name}</h2>
+        <h2 id="go-h" className="step-h">
+          <span className="step-num">2</span>
+          <span>
+            Explain in {lang.name} <small lang="hi">समझाएं</small>
+          </span>
+        </h2>
         {result && result.lang.id !== lang.id && !working && (
           <p className="note">The explanation below is in {result.lang.name}. Press the button to explain it again in {lang.name}.</p>
         )}

@@ -59,7 +59,12 @@ export default function AskPanel({ lang, serverVoice, context }: { lang: Languag
 
   return (
     <section className="card no-print" aria-labelledby="ask-h">
-      <h2 id="ask-h">{context ? "3. Ask a question about this paper" : "Ask a question"}</h2>
+      <h2 id="ask-h" className="step-h">
+        <span className="step-num step-num-alt">{context ? "3" : "?"}</span>
+        <span>
+          {context ? "Ask a question about this paper" : "Ask a question"} <small lang="hi">सवाल पूछें</small>
+        </span>
+      </h2>
       <p className="muted">
         Type or speak in {lang.name}. The answer will be read aloud.
         {!context && " You can also ask general questions about bail and your rights."}
