@@ -108,7 +108,7 @@ export default function App() {
                   <svg viewBox="0 0 64 64" width="40" height="40">
                     <rect width="64" height="64" rx="16" fill="#fff" fillOpacity="0.14" />
                     <path d="M32 12v40M20 52h24M14 22h36" stroke="#fff" strokeWidth="4" strokeLinecap="round" />
-                    <path d="M14 22l-7 14h14zM50 22l-7 14h14z" fill="#e2b07c" stroke="#e2b07c" strokeWidth="3" strokeLinejoin="round" />
+                    <path d="M14 22l-7 14h14zM50 22l-7 14h14z" fill="#ffffff" stroke="#ffffff" strokeWidth="3" strokeLinejoin="round" />
                   </svg>
                 </span>
                 <div>
@@ -335,8 +335,8 @@ function HeroArt({ word }: { word: string }) {
             <stop offset="1" stopColor="#f3efe6" />
           </linearGradient>
           <linearGradient id="bubble" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stopColor="#f6b73c" />
-            <stop offset="1" stopColor="#f08a24" />
+            <stop offset="0" stopColor="#c2334c" />
+            <stop offset="1" stopColor="#a6233a" />
           </linearGradient>
         </defs>
         <circle cx="170" cy="140" r="120" fill="#ffffff" fillOpacity="0.07" />
@@ -355,10 +355,10 @@ function HeroArt({ word }: { word: string }) {
         </g>
         <g>
           <path d="M178 120h112a16 16 0 0 1 16 16v54a16 16 0 0 1-16 16h-62l-22 20v-20h-28a16 16 0 0 1-16-16v-54a16 16 0 0 1 16-16z" fill="url(#bubble)" />
-          <text x="234" y="162" textAnchor="middle" fontFamily="var(--font)" fontWeight="800" fontSize="26" fill="#3b1f00">
+          <text x="234" y="162" textAnchor="middle" fontFamily="var(--font)" fontWeight="800" fontSize="26" fill="#ffffff">
             {short}
           </text>
-          <text x="234" y="188" textAnchor="middle" fontFamily="var(--font)" fontWeight="600" fontSize="15" fill="#5a3200">
+          <text x="234" y="188" textAnchor="middle" fontFamily="var(--font)" fontWeight="600" fontSize="15" fill="#ffe8eb">
             = bail
           </text>
         </g>
