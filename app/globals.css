@@ -2660,3 +2660,33 @@ body::after {
     animation: none;
   }
 }
+
+/* ---------- Logo images ---------- */
+.brand {
+  gap: 12px;
+}
+.brand-logo {
+  height: 46px;
+  width: auto;
+  flex-shrink: 0;
+  display: block;
+}
+.brand-name {
+  line-height: 0;
+}
+.brand-wordmark {
+  height: 30px;
+  width: auto;
+  display: block;
+}
+.brand-sub {
+  margin-top: 4px;
+}
+@media (max-width: 480px) {
+  .brand-logo {
+    height: 38px;
+  }
+  .brand-wordmark {
+    height: 24px;
+  }
+}

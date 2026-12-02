@@ -104,16 +104,18 @@ export default function App() {
           <header className="site-header">
             <div className="wrap header-row">
               <div className="brand">
-                <span className="brand-mark" aria-hidden>
-                  <svg viewBox="0 0 64 64" width="40" height="40">
-                    <rect width="64" height="64" rx="16" fill="#fff" fillOpacity="0.14" />
-                    <path d="M32 12v40M20 52h24M14 22h36" stroke="#fff" strokeWidth="4" strokeLinecap="round" />
-                    <path d="M14 22l-7 14h14zM50 22l-7 14h14z" fill="#ffffff" stroke="#ffffff" strokeWidth="3" strokeLinejoin="round" />
-                  </svg>
-                </span>
+                <picture>
+                  <source srcSet="/logo-mark-dark.png" media="(prefers-color-scheme: dark)" />
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img className="brand-logo" src="/logo-mark.png" alt="" width={228} height={162} />
+                </picture>
                 <div>
                   <div className="brand-name" dir="ltr">
-                    Ny<span className="brand-ai">Ai</span>Saathi
+                    <picture>
+                      <source srcSet="/logo-wordmark-dark.png" media="(prefers-color-scheme: dark)" />
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img className="brand-wordmark" src="/logo-wordmark.png" alt="NyAiSaathi" width={473} height={87} />
+                    </picture>
                   </div>
                   <div className="brand-sub">{t("brandSub")}</div>
                 </div>
