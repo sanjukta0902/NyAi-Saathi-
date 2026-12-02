@@ -1,5 +1,5 @@
 {
- "source": "b1aaf036ad9e",
+ "source": "68c2622a3ae9",
  "rightsSource": "1d92f77f5a3b",
  "translator": "gemini",
  "ui": {
@@ -155,6 +155,7 @@
   "thinking": "ਸੋਚ ਰਿਹਾ ਹੈ…",
   "listening": "ਸੁਣ ਰਿਹਾ ਹੈ… ਪੂਰਾ ਹੋਣ 'ਤੇ ■ ਦਬਾਓ",
   "dictating": "ਹੁਣ ਬੋਲੋ। ਤੁਹਾਡੇ ਸ਼ਬਦ ਇੱਥੇ ਦਿਖਾਈ ਦੇਣਗੇ।",
+  "polishing": "ਤongha'n de shabad'n nu tusi'n boldi bhasha vich badal rahe haan…",
   "dictatingHint": "ਸੁਣ ਰਿਹਾ ਹੈ। ਜਦੋਂ ਤੁਸੀਂ ਬੋਲੋਗੇ ਤਾਂ ਤੁਹਾਡੇ ਸ਼ਬਦ ਡੱਬੇ ਵਿੱਚ ਆ ਜਾਣਗੇ। ਕੁਝ ਵੀ ਠੀਕ ਕਰੋ, ਫਿਰ ਭੇਜੋ (Send) ਦਬਾਓ।",
   "questionPlaceholder": "ਆਪਣਾ ਸਵਾਲ ਟਾਈਪ ਕਰੋ…",
   "speakQuestion": "ਆਪਣਾ ਸਵਾਲ ਬੋਲੋ",

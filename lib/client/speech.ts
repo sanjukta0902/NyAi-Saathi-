@@ -67,6 +67,12 @@ export function useSpeaker(ttsLanguages: string[], dictVersion: string) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const tokenRef = useRef(0);
   const cacheRef = useRef(new Map<string, Promise<string>>());
+  // Read at call time: a language change loads new text (and a new version) after the
+  // caller already holds this function, so a captured value would be the old language's.
+  const versionRef = useRef(dictVersion);
+  useEffect(() => {
+    versionRef.current = dictVersion;
+  }, [dictVersion]);
 
   // Some browsers load voices asynchronously.
   useEffect(() => {
@@ -124,7 +130,8 @@ export function useSpeaker(ttsLanguages: string[], dictVersion: string) {
   }, []);
 
   const speak = useCallback(
-    async (id: string, input: string | Segment[], lang: Language, opts: { restart?: boolean } = {}) => {
+    async (id: string, input: string | Segment[], lang: Language, opts: { restart?: boolean; version?: string } = {}) => {
+      const version = opts.version ?? versionRef.current;
       if (!opts.restart && (state.playingId === id || state.loadingId === id)) {
         stop();
         return;
@@ -145,18 +152,39 @@ export function useSpeaker(ttsLanguages: string[], dictVersion: string) {
           const cacheKey = `${lang.id}::${piece.key ?? piece.text}`;
           let p = cacheRef.current.get(cacheKey);
           if (!p) {
+            const once = () =>
+              apiJson<{ audio: string }>("/api/tts", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ text: piece.text, language: lang.id }),
+              }).then((r) => `data:audio/wav;base64,${r.audio}`);
+            // The free voice is often "busy" for just a few seconds. If this phone has no voice of
+            // its own for the language, waiting and trying again beats staying silent.
+            const fresh = () =>
+              once().catch(async (err) => {
+                const busy = err instanceof ApiError && (err.status === 429 || err.status >= 500);
+                if (!busy || browserVoiceFor(lang)) throw err;
+                for (const wait of [2500, 5000]) {
+                  await new Promise((r) => setTimeout(r, wait));
+                  if (tokenRef.current !== token) throw err;
+                  try {
+                    return await once();
+                  } catch (again) {
+                    err = again;
+                  }
+                }
+                throw err;
+              });
             p = piece.key
               ? secureFetch(
-                  `/api/speak?lang=${encodeURIComponent(lang.id)}&key=${encodeURIComponent(piece.key)}&v=${encodeURIComponent(dictVersion)}`,
+                  `/api/speak?lang=${encodeURIComponent(lang.id)}&key=${encodeURIComponent(piece.key)}&v=${encodeURIComponent(version)}`,
                 ).then(async (r) => {
-                  if (!r.ok) throw new ApiError("voice failed", r.status);
+                  if (r.status === 401) throw new ApiError("voice failed", r.status);
+                  // Ready-made clip not available (e.g. the page text was just updated): make it fresh.
+                  if (!r.ok) return fresh();
                   return URL.createObjectURL(await r.blob());
                 })
-              : apiJson<{ audio: string }>("/api/tts", {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ text: piece.text, language: lang.id }),
-                }).then((r) => `data:audio/wav;base64,${r.audio}`);
+              : fresh();
             p.catch(() => cacheRef.current.delete(cacheKey));
             cacheRef.current.set(cacheKey, p);
           }
@@ -204,7 +232,7 @@ export function useSpeaker(ttsLanguages: string[], dictVersion: string) {
       }
       playBrowser(allText, lang, id, token);
     },
-    [ttsLanguages, dictVersion, state.playingId, state.loadingId, stop, playBrowser],
+    [ttsLanguages, state.playingId, state.loadingId, stop, playBrowser],
   );
 
   const clearError = useCallback(() => setState((s) => ({ ...s, error: null })), []);

@@ -82,7 +82,7 @@ export default function App() {
     // Greet the person by voice in their language: many users cannot read.
     loadDict(l.id).then((d) => {
       setDict(d);
-      speaker.speak("greeting", [seg(d, "greeting")], l, { restart: true });
+      speaker.speak("greeting", [seg(d, "greeting")], l, { restart: true, version: d.version });
     });
   };
 

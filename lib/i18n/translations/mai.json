@@ -1,5 +1,5 @@
 {
- "source": "b1aaf036ad9e",
+ "source": "68c2622a3ae9",
  "rightsSource": "1d92f77f5a3b",
  "translator": "gemini",
  "ui": {
@@ -155,6 +155,7 @@
   "thinking": "सोचि रहल अछि…",
   "listening": "सुनि रहल अछि… समाप्त भेला पर ■ दबाउ",
   "dictating": "एखनौ बाथिउ। अहाँक शब्द एतय देखाइ दैत.",
+  "polishing": "अपन बात केँ अहाँक भाषा में राखि रहल छी…",
   "dictatingHint": "सुन रहल छी। अहाँ जे बाजब से बक्सा में देखाइ देत। कोनो गलती रहय तऽ ठीक कऽ कऽ 'भेजू' दाबिउ।",
   "questionPlaceholder": "अपन सवाल टाइप करू…",
   "speakQuestion": "अपन सवाल बोलू",

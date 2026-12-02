@@ -9,6 +9,7 @@ initBotId({
     { path: "/api/ask", method: "POST" },
     { path: "/api/tts", method: "POST" },
     { path: "/api/stt", method: "POST" },
+    { path: "/api/polish", method: "POST" },
     { path: "/api/speak", method: "GET" },
   ],
 });

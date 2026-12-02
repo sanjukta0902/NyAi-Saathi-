@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { UiKey } from "@/lib/i18n";
 import type { Language } from "@/lib/languages";
 import type { Answer } from "@/lib/schemas";
-import { secureFetch } from "@/lib/client/api";
+import { apiJson, secureFetch } from "@/lib/client/api";
 import { canDictateLive, canRecord, useLiveDictation, useRecorder } from "@/lib/client/speech";
 import { useI18n } from "./I18n";
 import { ListenButton, useSpeakerContext } from "./Speaker";
@@ -33,6 +33,11 @@ export default function AskPanel({ serverVoice, context }: { serverVoice: boolea
   const endRef = useRef<HTMLDivElement>(null);
   const boxRef = useRef<HTMLTextAreaElement>(null);
   const dir = lang.rtl ? "rtl" : "ltr";
+  const [polishing, setPolishing] = useState(false);
+  const qRef = useRef(q);
+  qRef.current = q;
+  const lastPolished = useRef("");
+  const wasListening = useRef(false);
 
   const listening = live.listening || rec.status === "recording";
   const lastText = turns[turns.length - 1]?.text ?? "";
@@ -53,6 +58,47 @@ export default function AskPanel({ serverVoice, context }: { serverVoice: boolea
     el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
   }, [q]);
 
+  /**
+   * Tidies the question in the box: English words become the person's language, and speech
+   * mistakes and grammar are fixed. Only replaces the text if the person hasn't changed it since.
+   */
+  async function polish(text: string) {
+    const original = text.trim();
+    if (!original || original === lastPolished.current) return;
+    lastPolished.current = original;
+    setPolishing(true);
+    try {
+      const r = await apiJson<{ text: string }>("/api/polish", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ language: lang.id, text: original }),
+      });
+      if (qRef.current.trim() === original && r.text) {
+        lastPolished.current = r.text.trim();
+        setQ(r.text);
+      }
+    } catch {
+      /* keep the person's own words */
+    } finally {
+      setPolishing(false);
+    }
+  }
+
+  // When the person stops speaking, tidy what was heard.
+  useEffect(() => {
+    if (wasListening.current && !live.listening) polish(qRef.current);
+    wasListening.current = live.listening;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live.listening]);
+
+  // Typed English words in another language: translate them after a short pause in typing.
+  useEffect(() => {
+    if (lang.id === "en" || listening || busy || !/[A-Za-z]{2,}/.test(q)) return;
+    const timer = setTimeout(() => polish(q), 1500);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q, lang.id, listening, busy]);
+
   function stopMic() {
     if (live.listening) live.stop();
     if (rec.status === "recording") rec.stop();
@@ -65,7 +111,11 @@ export default function AskPanel({ serverVoice, context }: { serverVoice: boolea
     // Words appear in the box while speaking. Nothing is sent until Send is pressed.
     live.start(lang, q, setQ, () =>
       // This browser can't do live words for this language: record, then put the text in the box.
-      rec.start(lang, (txt) => setQ((prev) => (prev.trim() ? prev.trim() + " " : "") + txt)),
+      rec.start(lang, (txt) => {
+        const joined = (qRef.current.trim() ? qRef.current.trim() + " " : "") + txt;
+        setQ(joined);
+        polish(joined);
+      }),
     );
   }
 
@@ -237,6 +287,11 @@ export default function AskPanel({ serverVoice, context }: { serverVoice: boolea
           {busy ? <Spinner size={20} /> : <SendIcon size={20} />}
         </button>
       </form>
+      {polishing && !live.listening && (
+        <p className="live-hint" role="status">
+          <Spinner size={14} /> {t("polishing")}
+        </p>
+      )}
       {live.listening && (
         <p className="live-hint" role="status">
           <span className="live-dot" aria-hidden="true" /> {t("dictatingHint")}

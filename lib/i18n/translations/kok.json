@@ -1,5 +1,5 @@
 {
- "source": "b1aaf036ad9e",
+ "source": "68c2622a3ae9",
  "rightsSource": "1d92f77f5a3b",
  "translator": "gemini",
  "ui": {
@@ -155,6 +155,7 @@
   "thinking": "विचार करता…",
   "listening": "आयकता… पुराय जातकच ■ दाबा",
   "dictating": "आता उलयॅत. तुमचे शब्द हांगा दिसतले.",
+  "polishing": "तुमचे उतर तुमच्या भाशेंत गोरें करतात…",
   "dictatingHint": "आयक्ता. तुमची उलोवणी बॉक्सांत दिसतली. कांय चुकल्यार बरो करात, आनी मागीर 'पाठयात' (Send) दाबात.",
   "questionPlaceholder": "तुजो प्रस्न बरय…",
   "speakQuestion": "तुजो प्रस्न उलो",

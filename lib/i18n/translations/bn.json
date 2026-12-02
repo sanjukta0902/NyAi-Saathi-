@@ -1,5 +1,5 @@
 {
- "source": "b1aaf036ad9e",
+ "source": "68c2622a3ae9",
  "rightsSource": "1d92f77f5a3b",
  "translator": "gemini",
  "ui": {
@@ -155,6 +155,7 @@
   "thinking": "ভাবা হচ্ছে…",
   "listening": "শোনা হচ্ছে… শেষ হলে ■ টিপুন",
   "dictating": "এখন বলুন। আপনার কথা এখানে দেখা যাবে।",
+  "polishing": "আপনার কথা আপনার ভাষায় সাজানো হচ্ছে…",
   "dictatingHint": "শুনছি। আপনি যখন বলবেন, তখন আপনার কথা বক্সে দেখা যাবে। ঠিক করে নিয়ে সেন্ড (Send) বাটনে চাপুন।",
   "questionPlaceholder": "আপনার প্রশ্নটি টাইপ করুন…",
   "speakQuestion": "আপনার প্রশ্নটি বলুন",

@@ -15,7 +15,7 @@ import { UserFacingError } from "./errors";
    See SECURITY.md.
    ====================================================================== */
 
-export type GuardedRoute = "explain" | "ask" | "tts" | "stt" | "speak";
+export type GuardedRoute = "explain" | "ask" | "tts" | "stt" | "speak" | "polish";
 
 type Limit = { scope: "session" | "ip" | "global"; limit: number; windowSec: number };
 
@@ -46,6 +46,12 @@ const POLICY: Record<GuardedRoute, Limit[]> = {
     { scope: "session", limit: 30, windowSec: TEN_MIN },
     { scope: "ip", limit: 300, windowSec: DAY },
     { scope: "global", limit: 3000, windowSec: DAY },
+  ],
+  // Short clean-ups of a typed or spoken question (English words -> the person's language).
+  polish: [
+    { scope: "session", limit: 60, windowSec: TEN_MIN },
+    { scope: "ip", limit: 600, windowSec: DAY },
+    { scope: "global", limit: 6000, windowSec: DAY },
   ],
   // Fixed texts read aloud; cached by the CDN, so this only counts cache misses.
   speak: [
