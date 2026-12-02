@@ -2690,3 +2690,191 @@ body::after {
     height: 24px;
   }
 }
+
+/* ---------- Opening splash ----------
+   0.0s  logo pops in out of a blur, maroon ripples spread
+   0.55s name wipes in left to right, gold shine runs across the letters
+   1.55s everything spins and shrinks "down the drain"
+   1.85s the screen drains away in a closing circle, revealing the site (done at ~2.6s) */
+.splash {
+  --splash-gold: #c58a26;
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(60vmax 60vmax at 50% 42%, rgb(166 35 58 / 0.1), transparent 70%),
+    radial-gradient(circle at 50% 50%, #ffffff 0%, #fbf7f8 55%, #f2e6e9 100%);
+  cursor: pointer;
+  animation: splash-drain 0.75s cubic-bezier(0.7, 0, 0.25, 1) 1.85s forwards;
+}
+@media (prefers-color-scheme: dark) {
+  .splash {
+    background:
+      radial-gradient(60vmax 60vmax at 50% 42%, rgb(226 90 110 / 0.16), transparent 70%),
+      radial-gradient(circle at 50% 50%, #26262b 0%, #1b1b1f 60%, #121215 100%);
+  }
+}
+html[data-splash="skip"] .splash {
+  display: none;
+}
+.splash-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(14px, 3vw, 22px);
+  animation: splash-flush 0.8s cubic-bezier(0.45, -0.1, 0.4, 1) 1.55s forwards;
+}
+.splash-mark img {
+  display: block;
+  height: clamp(96px, 24vw, 156px);
+  width: auto;
+  animation: splash-pop 0.85s cubic-bezier(0.2, 1.35, 0.4, 1) 0.1s both;
+}
+.splash-ripple {
+  position: absolute;
+  left: 50%;
+  top: clamp(48px, 12vw, 78px);
+  width: clamp(150px, 36vw, 230px);
+  aspect-ratio: 1;
+  margin-left: calc(clamp(150px, 36vw, 230px) / -2);
+  margin-top: calc(clamp(150px, 36vw, 230px) / -2);
+  border-radius: 50%;
+  border: 2px solid rgb(166 35 58 / 0.45);
+  opacity: 0;
+  pointer-events: none;
+  animation: splash-ripple 1.5s cubic-bezier(0.2, 0.7, 0.3, 1) 0.35s both;
+}
+.splash-ripple-2 {
+  border-color: color-mix(in srgb, var(--splash-gold) 55%, transparent);
+  animation-delay: 0.7s;
+}
+.splash-word {
+  position: relative;
+  animation: splash-wipe 0.75s cubic-bezier(0.75, 0, 0.2, 1) 0.55s both;
+}
+.splash-word img {
+  display: block;
+  height: clamp(32px, 8.5vw, 54px);
+  width: auto;
+}
+/* A gold glint that only lights up the letters (masked by the wordmark itself). */
+.splash-shine {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 35%, rgb(255 226 160 / 0.95) 50%, transparent 65%);
+  background-size: 250% 100%;
+  -webkit-mask: url(/logo-wordmark.png) center / contain no-repeat;
+  mask: url(/logo-wordmark.png) center / contain no-repeat;
+  animation: splash-shine 0.9s ease-in-out 1s both;
+}
+.splash-line {
+  height: 3px;
+  width: clamp(90px, 22vw, 140px);
+  border-radius: 3px;
+  background: linear-gradient(90deg, transparent, var(--accent, #a6233a), var(--splash-gold), transparent);
+  transform: scaleX(0);
+  animation: splash-line 0.6s cubic-bezier(0.3, 0.8, 0.3, 1) 1.05s both;
+}
+
+@keyframes splash-pop {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.35) rotate(-8deg);
+    filter: blur(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: blur(0);
+  }
+}
+@keyframes splash-ripple {
+  0% {
+    opacity: 0.7;
+    transform: scale(0.25);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.3);
+  }
+}
+@keyframes splash-wipe {
+  from {
+    clip-path: inset(0 100% 0 0);
+    transform: translateX(-10px);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+    transform: none;
+  }
+}
+@keyframes splash-shine {
+  from {
+    background-position: 130% 0;
+  }
+  to {
+    background-position: -30% 0;
+  }
+}
+@keyframes splash-line {
+  to {
+    transform: scaleX(1);
+  }
+}
+/* Spin and shrink away, like water down a drain. */
+@keyframes splash-flush {
+  0% {
+    transform: scale(1) rotate(0deg);
+    opacity: 1;
+    filter: blur(0);
+  }
+  22% {
+    transform: scale(1.07) rotate(-8deg);
+  }
+  100% {
+    transform: scale(0) rotate(320deg);
+    opacity: 0;
+    filter: blur(6px);
+  }
+}
+/* The whole screen drains away in a closing circle, revealing the site underneath. */
+@keyframes splash-drain {
+  from {
+    clip-path: circle(150% at 50% 50%);
+  }
+  to {
+    clip-path: circle(0% at 50% 50%);
+    visibility: hidden;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .splash {
+    animation: splash-fade 0.4s ease 0.9s forwards;
+  }
+  .splash *,
+  .splash-stage {
+    animation: none !important;
+  }
+  .splash-ripple,
+  .splash-shine {
+    display: none;
+  }
+  .splash-line {
+    transform: none;
+  }
+}
+@keyframes splash-fade {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+@media print {
+  .splash {
+    display: none;
+  }
+}

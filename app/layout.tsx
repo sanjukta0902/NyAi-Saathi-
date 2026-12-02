@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, Mulish, Noto_Naskh_Arabic, Noto_Sans_Meetei_Mayek, Noto_Sans_Ol_Chiki, Open_Sans } from "next/font/google";
+import Splash from "@/components/Splash";
 import "./globals.css";
 
 // Open Sans for Latin text. Most Indian scripts use the device's own Noto / Nirmala fonts;
@@ -37,8 +38,11 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="hi" className={`${openSans.variable} ${inter.variable} ${mulish.variable} ${olChiki.variable} ${meitei.variable} ${naskh.variable}`}>
-      <body>{children}</body>
+    <html lang="hi" suppressHydrationWarning className={`${openSans.variable} ${inter.variable} ${mulish.variable} ${olChiki.variable} ${meitei.variable} ${naskh.variable}`}>
+      <body>
+        <Splash />
+        {children}
+      </body>
     </html>
   );
 }
