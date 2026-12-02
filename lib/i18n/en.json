@@ -155,6 +155,8 @@
     "example3": "How can I get bail if I cannot pay?",
     "thinking": "Thinking…",
     "listening": "Listening… press ■ when done",
+    "dictating": "Speak now. Your words will appear here.",
+    "dictatingHint": "Listening. Your words appear in the box as you speak. Fix anything, then press Send.",
     "questionPlaceholder": "Type your question…",
     "speakQuestion": "Speak your question",
     "stopRecording": "Stop recording",

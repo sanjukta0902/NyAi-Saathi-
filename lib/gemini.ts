@@ -18,6 +18,19 @@ const GEMINI_FALLBACK_MODELS = (
   .map((m) => m.trim())
   .filter((m) => m && m !== GEMINI_MODEL);
 const MODELS = [GEMINI_MODEL, ...GEMINI_FALLBACK_MODELS];
+/**
+ * For short chat answers speed matters more than depth: the light models reply in a second or
+ * two, the big ones can take much longer. Falls back to the full chain. Comma-separated.
+ */
+const FAST_MODELS = [
+  ...new Set([
+    ...(process.env.GEMINI_FAST_MODELS ?? "gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-2.5-flash-lite")
+      .split(",")
+      .map((m) => m.trim())
+      .filter(Boolean),
+    ...MODELS,
+  ]),
+];
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -193,11 +206,13 @@ export async function geminiGenerateStructured<S extends z.ZodType>(opts: {
   schema: S;
   system: string;
   input: AiInput;
-  onProgress?: (chars: number) => void;
+  onProgress?: (chars: number, textSoFar: string) => void;
   signal?: AbortSignal;
   maxTokens?: number;
+  speed?: "fast";
 }): Promise<z.infer<S>> {
   const key = requireKey();
+  const models = opts.speed === "fast" ? FAST_MODELS : MODELS;
 
   const contents = [
     ...(opts.input.history ?? []).map((h) => ({
@@ -225,11 +240,11 @@ export async function geminiGenerateStructured<S extends z.ZodType>(opts: {
   // When Google is overloaded, a streamed reply sometimes stops halfway with no finish
   // reason. That is transient, so start the whole request again (at most twice more).
   for (let attempt = 1; ; attempt++) {
-    const out = await streamOnce(body, key, opts.onProgress, opts.signal);
+    const out = await streamOnce(body, key, opts.onProgress, opts.signal, models);
     const cutOff = out.finishReason === "" && !out.blockReason;
     if (cutOff && attempt < 3) {
       console.warn(`Gemini reply cut off after ${out.text.length} chars (attempt ${attempt}); retrying`);
-      opts.onProgress?.(0);
+      opts.onProgress?.(0, "");
       continue;
     }
     try {
@@ -238,7 +253,7 @@ export async function geminiGenerateStructured<S extends z.ZodType>(opts: {
       // A malformed answer is usually a one-off: ask again (the next try may use another model).
       if (err instanceof UserFacingError && err.code === RETRYABLE && attempt < 3) {
         console.warn(`Gemini answer malformed (attempt ${attempt}); retrying`);
-        opts.onProgress?.(0);
+        opts.onProgress?.(0, "");
         continue;
       }
       if (err instanceof UserFacingError && err.code === RETRYABLE) err.code = "errAiGeneric";
@@ -255,14 +270,16 @@ type StreamResult = { text: string; finishReason: string; blockReason: string };
 async function streamOnce(
   body: unknown,
   key: string,
-  onProgress: ((chars: number) => void) | undefined,
+  onProgress: ((chars: number, textSoFar: string) => void) | undefined,
   signal: AbortSignal | undefined,
+  models: string[] = MODELS,
 ): Promise<StreamResult> {
   const { res, model, abort } = await postWithFallback(
     (m) => `${BASE}/models/${encodeURIComponent(m)}:streamGenerateContent?alt=sse`,
     body,
     key,
     signal,
+    models,
   );
   if (!res.ok || !res.body) throw await geminiError(res);
 
@@ -301,7 +318,7 @@ async function streamOnce(
     for (const part of cand?.content?.parts ?? []) {
       if (part.text && !part.thought) {
         text += part.text;
-        onProgress?.(text.length);
+        onProgress?.(text.length, text);
       }
     }
   };

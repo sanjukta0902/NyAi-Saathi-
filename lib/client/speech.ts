@@ -257,15 +257,18 @@ export async function toWav16k(blob: Blob): Promise<Blob> {
   return new Blob([buf], { type: "audio/wav" });
 }
 
+type RecognitionResult = ArrayLike<{ transcript: string }> & { isFinal?: boolean };
 type RecognitionCtor = new () => {
   lang: string;
   interimResults: boolean;
   maxAlternatives: number;
-  onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  continuous?: boolean;
+  onresult: ((e: { results: ArrayLike<RecognitionResult> }) => void) | null;
   onerror: ((e: { error: string }) => void) | null;
   onend: (() => void) | null;
   start(): void;
   stop(): void;
+  abort?(): void;
 };
 
 function getRecognitionCtor(): RecognitionCtor | null {
@@ -356,4 +359,121 @@ export function useRecorder(serverVoice: boolean) {
 
   const stop = useCallback(() => stopRef.current?.(), []);
   return { status, error, start, stop, clearError: () => setError(null) };
+}
+
+/* ------------------------------------------------------------------ */
+/* Live dictation (words appear while speaking)                         */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Languages the browser's live speech recognition (Google's on Chrome / Android, Apple's on
+ * Safari) handles, with the tag it expects. Other languages use recording + server transcription.
+ */
+const LIVE_STT: Record<string, string> = {
+  hi: "hi-IN",
+  bn: "bn-IN",
+  ta: "ta-IN",
+  te: "te-IN",
+  mr: "mr-IN",
+  gu: "gu-IN",
+  kn: "kn-IN",
+  ml: "ml-IN",
+  ur: "ur-IN",
+  pa: "pa-Guru-IN",
+  ne: "ne-NP",
+  en: "en-IN",
+};
+
+/** True when words can appear live while speaking in this language, in this browser. */
+export function canDictateLive(lang: Language): boolean {
+  return Boolean(LIVE_STT[lang.id]) && getRecognitionCtor() !== null;
+}
+
+/**
+ * Live dictation: `onText` is called repeatedly with the full text so far (earlier final words
+ * plus the words still being recognised, which the recogniser keeps correcting). Nothing is sent
+ * anywhere by this hook: the person reviews the text and presses Send.
+ *
+ * `onUnsupported` is called if the browser turns out not to support this language or can't reach
+ * its speech service, so the caller can fall back to recording.
+ */
+export function useLiveDictation() {
+  const [listening, setListening] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const recRef = useRef<InstanceType<RecognitionCtor> | null>(null);
+
+  const stop = useCallback(() => {
+    recRef.current?.stop();
+  }, []);
+
+  const start = useCallback(
+    (lang: Language, baseText: string, onText: (text: string) => void, onUnsupported: () => void) => {
+      const Ctor = getRecognitionCtor();
+      const tag = LIVE_STT[lang.id];
+      if (!Ctor || !tag) {
+        onUnsupported();
+        return;
+      }
+      setError(null);
+      const r = new Ctor();
+      r.lang = tag;
+      r.continuous = true; // keep listening across pauses until stopped
+      r.interimResults = true; // show words while they are still being recognised
+      r.maxAlternatives = 1;
+      const prefix = baseText.trim() ? baseText.trim() + " " : "";
+      let gotAnything = false;
+      r.onresult = (e) => {
+        gotAnything = true;
+        let finalText = "";
+        let interim = "";
+        for (let i = 0; i < e.results.length; i++) {
+          const res = e.results[i];
+          const t = res[0]?.transcript ?? "";
+          if (res.isFinal) finalText += t;
+          else interim += t;
+        }
+        onText(tidy(prefix + finalText + interim));
+      };
+      r.onerror = (e) => {
+        if (e.error === "language-not-supported" || e.error === "service-not-allowed" || (e.error === "network" && !gotAnything)) {
+          recRef.current = null;
+          setListening(false);
+          onUnsupported();
+          return;
+        }
+        if (e.error === "not-allowed") setError("micDenied");
+        else if (e.error === "no-speech") setError("cantHear");
+        else if (e.error !== "aborted") setError("cantHear");
+      };
+      r.onend = () => {
+        if (recRef.current === r) recRef.current = null;
+        setListening(false);
+      };
+      recRef.current = r;
+      try {
+        r.start();
+        setListening(true);
+      } catch {
+        recRef.current = null;
+        onUnsupported();
+      }
+    },
+    [],
+  );
+
+  // Stop listening if the component goes away.
+  useEffect(
+    () => () => {
+      recRef.current?.abort?.();
+    },
+    [],
+  );
+
+  return { listening, error, start, stop, clearError: () => setError(null) };
+}
+
+/** Light clean-up of dictated text: single spaces and a capital first letter (for Latin script). */
+function tidy(s: string): string {
+  const t = s.replace(/\s+/g, " ").trimStart();
+  return t.charAt(0).toUpperCase() + t.slice(1);
 }

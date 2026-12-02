@@ -41,8 +41,11 @@ export async function generateStructured<S extends z.ZodType>(opts: {
   input: AiInput;
   effort?: "low" | "medium" | "high";
   maxTokens?: number;
-  onProgress?: (chars: number) => void;
+  /** Characters so far, and (Gemini only) the raw text so far, for showing partial answers. */
+  onProgress?: (chars: number, textSoFar?: string) => void;
   signal?: AbortSignal;
+  /** Prefer the quickest models (short chat answers). */
+  speed?: "fast";
 }): Promise<z.infer<S>> {
   const provider = assertAiConfigured();
   return provider === "gemini" ? geminiGenerateStructured(opts) : claudeGenerateStructured(opts);
