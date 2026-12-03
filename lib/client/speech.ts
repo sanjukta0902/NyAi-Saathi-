@@ -58,10 +58,23 @@ async function ownDeviceVoice(lang: Language): Promise<SpeechSynthesisVoice | nu
   if (window.speechSynthesis.getVoices().length === 0) {
     await new Promise<void>((resolve) => {
       window.speechSynthesis.addEventListener?.("voiceschanged", () => resolve(), { once: true });
-      setTimeout(resolve, 800);
+      setTimeout(resolve, 2000);
     });
   }
   return findVoice(window.speechSynthesis.getVoices(), lang.bcp47);
+}
+
+/**
+ * True on a computer whose browser is not Microsoft Edge. Edge (built into Windows, also on Mac)
+ * has free natural Microsoft voices for Hindi, Bengali, Tamil, Telugu, Marathi, Gujarati,
+ * Kannada, Malayalam, Urdu and more; Chrome and Firefox on a computer mostly do not.
+ * Phones have their own built-in voices, so this is never suggested there.
+ */
+function suggestEdge(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const ua = navigator.userAgent;
+  const phone = /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(ua));
+  return !phone && !ua.includes("Edg/");
 }
 
 /** `error` is a dictionary key such as "noVoice". */
@@ -116,14 +129,16 @@ export function useSpeaker(ttsLanguages: string[], dictVersion: string) {
       await new Promise<void>((resolve) => {
         const done = () => resolve();
         window.speechSynthesis.addEventListener?.("voiceschanged", done, { once: true });
-        setTimeout(done, 1200);
+        setTimeout(done, 2000);
       });
       if (tokenRef.current !== token) return;
     }
     const voice = browserVoiceFor(lang);
     if (!voice) {
       // "voiceBusy" when the online voice was tried and is at its limit; otherwise the device simply has no voice.
-      setState({ playingId: null, loadingId: null, error: serverFailed === "limit" ? "voiceLimit" : serverFailed ? "voiceBusy" : "noVoice" });
+      // On a computer (not Edge) the fix is free: Edge has natural voices for most Indian languages.
+      const error = suggestEdge() ? "voiceTryEdge" : serverFailed === "limit" ? "voiceLimit" : serverFailed ? "voiceBusy" : "noVoice";
+      setState({ playingId: null, loadingId: null, error });
       return;
     }
     const synth = window.speechSynthesis;
